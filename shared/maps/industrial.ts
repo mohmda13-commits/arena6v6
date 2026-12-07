@@ -1,14 +1,13 @@
-// Static arena definition shared by client (rendering) and server (collision, LOS, bots).
-export type Mat = 'concrete' | 'wall' | 'container' | 'crate' | 'barrier' | 'roof' | 'metal';
-export interface Box { min: [number, number, number]; max: [number, number, number]; mat: Mat; color?: number }
+// Industrial yard: warehouses, containers, lanes. (Migrated from the v1 arena.)
+import { MapBuilder, MapDef } from './types';
 
-const boxes: Box[] = [];
-function add(cx: number, cz: number, w: number, d: number, h: number, mat: Mat, y0 = 0, color?: number) {
-  boxes.push({ min: [cx - w / 2, y0, cz - d / 2], max: [cx + w / 2, y0 + h, cz + d / 2], mat, color });
+const B = new MapBuilder();
+function add(cx: number, cz: number, w: number, d: number, h: number, mat: string, y0 = 0, color?: number) {
+  B.box(cx, cz, w, d, h, mat, y0, color !== undefined ? { color } : {});
 }
 const CONT = [0x2f6f9e, 0xb5462f, 0x3d7d4a, 0xc9902c, 0x6b6f78, 0x8a3b6b];
 // mirrored items (defined for z<0 side, mirrored to z>0)
-function both(cx: number, cz: number, w: number, d: number, h: number, mat: Mat, y0 = 0, color?: number) {
+function both(cx: number, cz: number, w: number, d: number, h: number, mat: string, y0 = 0, color?: number) {
   add(cx, cz, w, d, h, mat, y0, color);
   add(-cx, -cz, w, d, h, mat, y0, color);
 }
@@ -73,9 +72,16 @@ both(-15.8, -12.3, 1.2, 1.2, 1.2, 'crate');
 both(17, -12, 6, 2.4, 2.6, 'container', 0, CONT[3]);
 both(-27.5, -26, 1.2, 1.2, 1.2, 'crate');
 
-export const MAP_BOXES: readonly Box[] = boxes;
-
-export const SPAWNS: [number, number][][] = [
-  [-10, -6, -2, 2, 6, 10].map((x) => [x, -27] as [number, number]), // blue (team 0)
-  [-10, -6, -2, 2, 6, 10].map((x) => [x, 27] as [number, number]), // red (team 1)
-];
+export const industrial: MapDef = {
+  id: 'industrial', name: 'Foundry Yard', nameAr: 'المنطقة الصناعية', descAr: 'مستودعات وحاويات وممرات ضيقة',
+  half: 30, boxes: B.boxes, ground: 'concrete',
+  spawns: [
+    [-10, -6, -2, 2, 6, 10].map((x) => [x, -27] as [number, number]),
+    [-10, -6, -2, 2, 6, 10].map((x) => [x, 27] as [number, number]),
+  ],
+  theme: {
+    skyTop: 0x3b78d1, skyHorizon: 0xc7dbee, skyGround: 0x8d949c, fog: 0xc4d3e0, fogNear: 45, fogFar: 160,
+    sunDir: [-0.5, 0.8, 0.35], sunColor: 0xffeed8, sunIntensity: 2.6, hemiSky: 0xcfe3ff, hemiGround: 0x6a5a48, hemiIntensity: 1.25, exposure: 1.05,
+  },
+  minimap: { bg: 'rgba(30,38,48,.85)', solid: '#b9c2cc', low: '#6f7883' },
+};

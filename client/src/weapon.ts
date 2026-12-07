@@ -4,6 +4,18 @@ import { glowSprite } from './textures';
 import { WEAPONS } from '../../shared/weapons';
 
 type P = [number, number][];
+/** Per-frame state the game passes to the viewmodel. */
+export interface VMState {
+  move: number; // 0..1 horizontal speed fraction
+  run: number; // 0..1 sprint blend
+  ads: number; // 0..1 aim-down-sights blend
+  air: boolean; // airborne
+  lookX: number; lookY: number; // mouse/touch delta this frame (radians)
+  visible: boolean;
+  crouch?: number; // 0..1 crouch blend
+  slide?: number; // 0..1 slide blend
+  land?: number; // 0..1 landing impact impulse (decays in the game)
+}
 const VM_SCALE = 0.68;
 interface Model { g: THREE.Group; mag: THREE.Object3D; magHome: THREE.Vector3; slide?: THREE.Object3D; pump?: THREE.Object3D; sightY: number; muzzle: THREE.Vector3; hip: THREE.Vector3 }
 
@@ -171,7 +183,7 @@ export class Viewmodel {
   reloading() { return this.reloadT > 0; }
 
   /** ads: 0..1, run: 0..1 sprint blend, look: mouse delta this frame */
-  update(dt: number, s: { move: number; run: number; ads: number; air: boolean; lookX: number; lookY: number; visible: boolean }) {
+  update(dt: number, s: VMState) {
     this.root.visible = s.visible && this.cur >= 0;
     if (this.cur < 0) return;
     // switch animation: lower -> swap -> raise

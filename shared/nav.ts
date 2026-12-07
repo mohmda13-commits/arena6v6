@@ -1,30 +1,31 @@
-// Simple waypoint graph auto-generated from the map (used by server bots).
-import { collidesAt, raycastWorld } from './physics';
+// Simple waypoint graph auto-generated from a map's ground level (used by server bots).
+import type { World } from './physics';
 
 export interface NavNode { x: number; z: number; n: number[] }
+const cache = new Map<string, NavNode[]>();
 
-function clear(ax: number, az: number, bx: number, bz: number) {
+function clear(w: World, ax: number, az: number, bx: number, bz: number) {
   const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
   const ux = dx / len, uz = dz / len, px = -uz * 0.45, pz = ux * 0.45;
-  for (const o of [-1, 0, 1]) {
-    if (raycastWorld(ax + px * o, 0.5, az + pz * o, ux, 0, uz, len + 0.5) < len) return false;
-  }
+  for (const o of [-1, 0, 1]) if (w.raycast(ax + px * o, 0.6, az + pz * o, ux, 0, uz, len + 0.5) < len) return false;
   return true;
 }
 
-export function buildNav(): NavNode[] {
-  const step = 3, pts: NavNode[] = [], idx = new Map<string, number>();
-  for (let i = -9; i <= 9; i++) for (let j = -9; j <= 9; j++) {
+export function buildNav(w: World): NavNode[] {
+  const hit = cache.get(w.def.id); if (hit) return hit;
+  const step = 2.5, R = Math.floor((w.half - 1.5) / step), pts: NavNode[] = [], idx = new Map<string, number>();
+  for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) {
     const x = i * step, z = j * step;
-    if (!collidesAt(x, 0, z, 0.8) && !collidesAt(x, 0, z + 0.01, 0.8)) { idx.set(i + ',' + j, pts.length); pts.push({ x, z, n: [] }); }
+    if (!w.collidesAt(x, 0.05, z, 0.75)) { idx.set(i + ',' + j, pts.length); pts.push({ x, z, n: [] }); }
   }
-  for (let i = -9; i <= 9; i++) for (let j = -9; j <= 9; j++) {
+  for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) {
     const a = idx.get(i + ',' + j); if (a === undefined) continue;
     for (const [di, dj] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
       const b = idx.get(i + di + ',' + (j + dj)); if (b === undefined) continue;
-      if (clear(pts[a].x, pts[a].z, pts[b].x, pts[b].z)) { pts[a].n.push(b); pts[b].n.push(a); }
+      if (clear(w, pts[a].x, pts[a].z, pts[b].x, pts[b].z)) { pts[a].n.push(b); pts[b].n.push(a); }
     }
   }
+  cache.set(w.def.id, pts);
   return pts;
 }
 

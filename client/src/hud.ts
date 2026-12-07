@@ -1,5 +1,5 @@
 import type { RosterEntry } from '../../shared/protocol';
-import { MAP_BOXES } from '../../shared/map';
+import type { MapDef } from '../../shared/maps/types';
 import { WEAPONS, PRIMARIES } from '../../shared/weapons';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -27,18 +27,27 @@ export class Hud {
     $('hud').classList.remove('hidden');
     if (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) $('touch').classList.remove('hidden');
     this.mm = ($('minimap') as HTMLCanvasElement).getContext('2d')!;
-    // pre-render the arena once (1px = 0.25m)
-    const c = document.createElement('canvas'); c.width = c.height = 260; const g = c.getContext('2d')!;
-    g.fillStyle = 'rgba(30,38,48,.85)'; g.fillRect(0, 0, 260, 260);
-    g.translate(130, 130); g.scale(4, 4);
-    for (const b of MAP_BOXES) {
-      if (b.mat === 'roof') continue;
-      g.fillStyle = b.mat === 'container' ? '#8a96a6' : b.mat === 'crate' || b.mat === 'barrier' ? '#6f7883' : '#b9c2cc';
+    this.mmBase = document.createElement('canvas');
+
+    for (let i = 0; i < 4; i++) { const d = document.createElement('div'); d.className = 'dmgdir'; d.innerHTML = '<i></i>'; $('dmgdirs').append(d); this.dmgEls.push(d); }
+  }
+
+  private mmScale = 4; private mmHalf = 30;
+  /** pre-render the map once for the minimap */
+  setMap(def: MapDef) {
+    const half = def.half + 2, px = 4, S = Math.ceil(half * 2 * px);
+    const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!;
+    g.fillStyle = def.minimap.bg; g.fillRect(0, 0, S, S);
+    g.translate(S / 2, S / 2); g.scale(px, px);
+    const sorted = [...def.boxes].sort((a, b) => a.max[1] - b.max[1]);
+    for (const b of sorted) {
+      if (b.min[1] > 3) continue;
+      g.fillStyle = b.max[1] > 2.2 ? def.minimap.solid : def.minimap.low;
       g.fillRect(b.min[0], b.min[2], b.max[0] - b.min[0], b.max[2] - b.min[2]);
     }
-    g.fillStyle = 'rgba(47,125,225,.35)'; g.fillRect(-13, -29.5, 26, 4.5); g.fillStyle = 'rgba(225,71,58,.35)'; g.fillRect(-13, 25, 26, 4.5);
-    this.mmBase = c;
-    for (let i = 0; i < 4; i++) { const d = document.createElement('div'); d.className = 'dmgdir'; d.innerHTML = '<i></i>'; $('dmgdirs').append(d); this.dmgEls.push(d); }
+    g.fillStyle = 'rgba(47,125,225,.35)'; for (const [x, z] of def.spawns[0]) g.fillRect(x - 2, z - 2, 4, 4);
+    g.fillStyle = 'rgba(225,71,58,.35)'; for (const [x, z] of def.spawns[1]) g.fillRect(x - 2, z - 2, 4, 4);
+    this.mmBase = c; this.mmScale = px; this.mmHalf = half;
   }
 
   top(sc: [number, number], left: number, phase: string, myTeam: number) {
@@ -116,7 +125,7 @@ export class Hud {
     g.save(); g.clearRect(0, 0, S, S);
     g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 1, 0, 7); g.clip();
     g.translate(S / 2, S / 2); g.rotate(me.yaw);
-    g.drawImage(this.mmBase, -me.x * scale - 130 * scale / 4, -me.z * scale - 130 * scale / 4, 260 * scale / 4, 260 * scale / 4);
+    const sz = this.mmBase.width * scale / this.mmScale; g.drawImage(this.mmBase, -me.x * scale - sz / 2, -me.z * scale - sz / 2, sz, sz);
     for (const d of dots) { g.fillStyle = d.c; g.beginPath(); g.arc((d.x - me.x) * scale, (d.z - me.z) * scale, 3.2, 0, 7); g.fill(); }
     g.restore();
     g.fillStyle = '#fff'; g.beginPath(); g.moveTo(S / 2, S / 2 - 7); g.lineTo(S / 2 + 5, S / 2 + 5); g.lineTo(S / 2, S / 2 + 2); g.lineTo(S / 2 - 5, S / 2 + 5); g.fill();

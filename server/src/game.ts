@@ -1,12 +1,28 @@
 // Authoritative match simulation. Transport-agnostic: used by the Durable Object and the Node dev server.
 import * as C from '../../shared/constants';
-import { SPAWNS } from '../../shared/map';
-import { moveBody, raycastWorld, rayPlayer, dirFromAngles, collidesAt } from '../../shared/physics';
+import { getMap, nextMap } from '../../shared/maps';
+import { World, rayPlayer, dirFromAngles } from '../../shared/physics';
 import { buildNav, nearestNode, findPath, NavNode } from '../../shared/nav';
-import type { C2S, S2C, PState, RosterEntry, Ev } from '../../shared/protocol';
+import type { C2S, S2C, PState, RosterEntry, Ev, Phase } from '../../shared/protocol';
 import { WEAPONS, PRIMARIES, PISTOL, SWITCH_MS, falloffMul, XP_KILL, XP_ASSIST, XP_HEAD } from '../../shared/weapons';
 
 export interface Conn { send(s: string): void; close(): void }
+export type Difficulty = 'easy' | 'normal' | 'hard';
+export interface GameOptions {
+  map?: string;
+  /** rotate to the next map after each match (quick play) */
+  rotate?: boolean;
+  /** local bots mode: exact number of bots (1..11); humans never replace them */
+  bots?: number;
+  difficulty?: Difficulty;
+  /** match length in seconds */
+  duration?: number;
+}
+const DIFF = {
+  easy: { aim: 2.2, react: [700, 1200], range: 30, cadence: 1.6, turn: 3.5 },
+  normal: { aim: 1, react: [350, 750], range: 45, cadence: 1, turn: 6 },
+  hard: { aim: 0.45, react: [180, 380], range: 55, cadence: 0.75, turn: 9 },
+};
 
 const BOT_NAMES = ['Viper', 'Rook', 'Nova', 'Ghost', 'Blaze', 'Hex', 'Onyx', 'Raven', 'Jolt', 'Kilo', 'Mako', 'Zed', 'Echo', 'Frost', 'Talon', 'Bolt'];
 
@@ -21,18 +37,23 @@ interface Player {
   hist: { t: number; x: number; y: number; z: number }[];
   // bot brain
   path: number[]; target: number; reactAt: number; nextScan: number; strafe: number; strafeUntil: number;
-  stuckT: number; lastX: number; lastZ: number; jump: boolean;
+  stuckT: number; lastX: number; lastZ: number; jump: boolean; stance: number;
 }
 
-let NAV: NavNode[] | null = null;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const angDiff = (a: number, b: number) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 
 export class Game {
   players = new Map<number, Player>();
   private nextId = 1;
-  phase: 'play' | 'end' = 'play';
-  endTime = Date.now() + C.MATCH_SECONDS * 1000;
+  phase: Phase = 'pre';
+  playAt = Date.now() + C.PRE_SECONDS * 1000;
+  endTime = this.playAt + C.MATCH_SECONDS * 1000;
+  world: World;
+  private nav: NavNode[];
+  private opts: GameOptions;
+  private diff: typeof DIFF.normal;
+  private matchMs: number;
   restartAt = 0;
   score: [number, number] = [0, 0];
   private events: Ev[] = [];
@@ -41,14 +62,35 @@ export class Game {
   private timer: ReturnType<typeof setInterval> | null = null;
   private lastTick = Date.now();
 
-  constructor(public room: string) {
-    NAV ??= buildNav();
-    for (let t = 0; t < 2; t++) for (let i = 0; i < C.TEAM_SIZE; i++) this.addBot(t);
+  constructor(public room: string, opts: GameOptions = {}) {
+    this.opts = opts;
+    this.world = new World(getMap(opts.map));
+    this.nav = buildNav(this.world);
+    this.diff = DIFF[opts.difficulty ?? 'normal'] ?? DIFF.normal;
+    this.matchMs = Math.max(60, Math.min(1800, opts.duration ?? C.MATCH_SECONDS)) * 1000;
+    if (opts.bots !== undefined) {
+      const n = Math.max(1, Math.min(11, Math.floor(opts.bots)));
+      const mates = Math.floor(n / 2);
+      for (let i = 0; i < mates; i++) this.addBot(0);
+      for (let i = 0; i < n - mates; i++) this.addBot(1);
+    } else for (let t = 0; t < 2; t++) for (let i = 0; i < C.TEAM_SIZE; i++) this.addBot(t);
+    this.resetMatch(Date.now());
+  }
+  get mapId() { return this.world.def.id; }
+  get mode(): 'online' | 'bots' { return this.opts.bots !== undefined ? 'bots' : 'online'; }
+
+  /** New match: pre-match countdown, scores reset, everyone respawned. */
+  private resetMatch(now: number) {
+    this.phase = 'pre'; this.playAt = now + C.PRE_SECONDS * 1000; this.endTime = this.playAt + this.matchMs;
+    this.score = [0, 0];
+    for (const p of this.players.values()) { p.kills = 0; p.deaths = 0; p.assists = 0; p.score = 0; this.spawn(p); }
+    this.rosterDirty = true;
   }
 
   /** Start ticking (only while humans are connected). */
   ensureRunning() {
     if (this.timer) return;
+    this.resetMatch(Date.now()); // room was idle: start a fresh match
     this.lastTick = Date.now();
     this.timer = setInterval(() => this.tick(), 1000 / C.TICK_HZ);
   }
@@ -61,7 +103,7 @@ export class Game {
       x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vy: 0, onGround: true,
       hp: C.MAX_HP, alive: true, respawnAt: 0, kills: 0, deaths: 0, reloadUntil: 0, nextFire: 0, hist: [],
       prim: 0, nextPrim: bot ? PRIMARIES[Math.floor(Math.random() * 4)] : 0, slot: 0, mags: [0, 0], res: [0, 0], assists: 0, score: 0, multi: 0, lastKillAt: 0, dmgBy: new Map(),
-      path: [], target: 0, reactAt: 0, nextScan: 0, strafe: 1, strafeUntil: 0, stuckT: 0, lastX: 0, lastZ: 0, jump: false,
+      path: [], target: 0, reactAt: 0, nextScan: 0, strafe: 1, strafeUntil: 0, stuckT: 0, lastX: 0, lastZ: 0, jump: false, stance: 0,
     };
     if (prim >= 0) p.nextPrim = prim;
     this.players.set(p.id, p);
@@ -77,7 +119,7 @@ export class Game {
   }
 
   private spawn(p: Player) {
-    const opts = SPAWNS[p.team];
+    const opts = this.world.def.spawns[p.team];
     // pick spawn farthest from enemies
     let best = opts[0], bd = -1;
     for (const s of opts) {
@@ -86,7 +128,7 @@ export class Game {
       md += Math.random() * 4;
       if (md > bd) { bd = md; best = s; }
     }
-    Object.assign(p, { x: best[0] + rnd(-0.5, 0.5), y: 0, z: best[1], vy: 0, hp: C.MAX_HP, alive: true, reloadUntil: 0, path: [], target: 0, hist: [] });
+    Object.assign(p, { x: best[0] + rnd(-0.5, 0.5), y: this.world.groundBelow(best[0], 50, best[1]), z: best[1], vy: 0, stance: 0, hp: C.MAX_HP, alive: true, reloadUntil: 0, path: [], target: 0, hist: [] });
     p.prim = p.nextPrim; p.slot = 0; p.multi = 0; p.dmgBy.clear();
     const w0 = WEAPONS[p.prim], w1 = WEAPONS[PISTOL];
     p.mags = [w0.mag, w1.mag]; p.res = [w0.reserve, w1.reserve];
@@ -124,6 +166,11 @@ export class Game {
       this.welcome(p);
       return p;
     }
+    if (this.opts.bots !== undefined) {
+      if (this.humans().length) return null; // single-player
+      const tk0 = token || 'local';
+      const p0 = this.mk(0, false, name, tk0, prim); p0.conn = conn; this.welcome(p0); this.ensureRunning(); return p0;
+    }
     const hum = [0, 0];
     for (const p of this.players.values()) if (!p.bot) hum[p.team]++;
     let team = hum[0] < hum[1] ? 0 : hum[1] < hum[0] ? 1 : (this.score[0] <= this.score[1] ? 0 : 1);
@@ -141,7 +188,7 @@ export class Game {
   }
 
   private welcome(p: Player) {
-    this.send(p, { t: 'welcome', id: p.id, team: p.team, token: p.token, room: this.room });
+    this.send(p, { t: 'welcome', id: p.id, team: p.team, token: p.token, room: this.room, map: this.mapId, mode: this.mode });
     this.send(p, { t: 'spawn', x: p.x, y: p.y, z: p.z, yaw: p.yaw, w: p.prim });
     this.send(p, { t: 'roster', r: this.roster() });
   }
@@ -160,11 +207,11 @@ export class Game {
         const dt = Math.min(1, (now - (p.lastInput || now - 50)) / 1000);
         p.lastInput = now;
         const dist = Math.hypot(m.x - p.x, m.z - p.z);
-        if (dist > C.RUN_SPEED * 1.5 * dt + 0.6 || collidesAt(m.x, m.y + 0.05, m.z, 0.3) || m.y > 8 || m.y < -0.5) {
+        if (dist > C.RUN_SPEED * 1.6 * dt + 0.6 || this.world.collidesAt(m.x, m.y + 0.05, m.z, 0.3, C.CROUCH_H - 0.1) || m.y > 20 || m.y < -0.5 || Math.abs(m.x) > this.world.half || Math.abs(m.z) > this.world.half) {
           this.send(p, { t: 'corr', x: p.x, y: p.y, z: p.z });
           return;
         }
-        p.x = m.x; p.y = m.y; p.z = m.z;
+        p.x = m.x; p.y = m.y; p.z = m.z; p.stance = m.c === 1 || m.c === 2 ? m.c : 0;
         break;
       }
       case 's': {
@@ -211,19 +258,19 @@ export class Game {
     if (!p.alive || this.phase !== 'play' || p.reloadUntil || now < p.nextFire - 25) return;
     if (p.mags[p.slot] <= 0) { this.reload(p, now); return; }
     p.mags[p.slot]--; p.nextFire = now + w.fireMs;
-    const ox = p.x, oy = p.y + C.EYE_H, oz = p.z;
+    const ox = p.x, oy = p.y + (p.stance ? C.CROUCH_EYE : C.EYE_H), oz = p.z;
     const rewind = p.bot ? now : Math.max(now - 300, Math.min(now, rt));
     const dmgTo = new Map<Player, { dmg: number; head: boolean }>();
     const n = Math.min(w.pellets, Math.floor(dirs.length / 3));
     for (let k = 0; k < n; k++) {
       let dx = dirs[k * 3], dy = dirs[k * 3 + 1], dz = dirs[k * 3 + 2];
       const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
-      let tWall = raycastWorld(ox, oy, oz, dx, dy, dz, C.RANGE);
+      let tWall = this.world.raycast(ox, oy, oz, dx, dy, dz, C.RANGE);
       let hit: Player | null = null, head = false;
       for (const o of this.players.values()) {
         if (o === p || !o.alive || o.team === p.team) continue;
         const q = this.posAt(o, rewind);
-        const r = rayPlayer(ox, oy, oz, dx, dy, dz, q.x, q.y, q.z);
+        const r = rayPlayer(ox, oy, oz, dx, dy, dz, q.x, q.y, q.z, o.stance > 0);
         if (r && r.t < tWall) { tWall = r.t; hit = o; head = r.head; }
       }
       if (k < 3 || hit) this.events.push(['f', p.id, +ox.toFixed(2), +oy.toFixed(2), +oz.toFixed(2), +(ox + dx * tWall).toFixed(2), +(oy + dy * tWall).toFixed(2), +(oz + dz * tWall).toFixed(2), hit ? 1 : 0, p.slot ? PISTOL : p.prim]);
@@ -283,26 +330,30 @@ export class Game {
     }
     if (!this.humans().length) { this.stop(); return; }
 
-    if (this.phase === 'play' && now >= this.endTime) {
+    if (this.phase === 'pre' && now >= this.playAt) { this.phase = 'play'; }
+    else if (this.phase === 'play' && now >= this.endTime) {
       this.phase = 'end'; this.restartAt = now + C.END_SECONDS * 1000;
       const winner = this.score[0] === this.score[1] ? -1 : this.score[0] > this.score[1] ? 0 : 1;
       this.broadcast({ t: 'end', sc: this.score, winner, r: this.roster() });
     } else if (this.phase === 'end' && now >= this.restartAt) {
-      this.phase = 'play'; this.endTime = now + C.MATCH_SECONDS * 1000; this.score = [0, 0];
-      for (const p of this.players.values()) { p.kills = 0; p.deaths = 0; p.assists = 0; p.score = 0; this.spawn(p); }
-      this.rosterDirty = true;
+      if (this.opts.rotate) {
+        this.world = new World(getMap(nextMap(this.mapId)));
+        this.nav = buildNav(this.world);
+        this.broadcast({ t: 'map', id: this.mapId });
+      }
+      this.resetMatch(now);
     }
 
     for (const p of this.players.values()) {
-      if (!p.alive && this.phase === 'play' && now >= p.respawnAt) this.spawn(p);
+      if (!p.alive && this.phase !== 'end' && now >= p.respawnAt) this.spawn(p);
       if (p.reloadUntil && now >= p.reloadUntil) this.finishReload(p);
       if (p.bot) this.botThink(p, dt, now);
       p.hist.push({ t: now, x: p.x, y: p.y, z: p.z });
       if (p.hist.length > 12) p.hist.shift();
     }
 
-    const ps: PState[] = [...this.players.values()].map((p) => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), p.hp, p.alive ? 1 : 0, p.mags[p.slot], p.reloadUntil ? 1 : 0, p.slot ? PISTOL : p.prim, p.res[p.slot]]);
-    const left = this.phase === 'play' ? Math.max(0, (this.endTime - now) / 1000) : Math.max(0, (this.restartAt - now) / 1000);
+    const ps: PState[] = [...this.players.values()].map((p) => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), p.hp, p.alive ? 1 : 0, p.mags[p.slot], p.reloadUntil ? 1 : 0, p.slot ? PISTOL : p.prim, p.res[p.slot], p.stance]);
+    const left = Math.max(0, ((this.phase === 'pre' ? this.playAt : this.phase === 'play' ? this.endTime : this.restartAt) - now) / 1000);
     this.broadcast({ t: 'snap', st: now, phase: this.phase, left: Math.ceil(left), sc: this.score, p: ps, ev: this.events });
     this.events = [];
     if (this.rosterDirty || now - this.lastRoster > 2000) {
@@ -315,13 +366,13 @@ export class Game {
   private visible(a: Player, b: Player) {
     const ox = a.x, oy = a.y + C.EYE_H, oz = a.z;
     const tx = b.x - ox, ty = b.y + 1.2 - oy, tz = b.z - oz, d = Math.hypot(tx, ty, tz);
-    if (d > 45) return false;
-    return raycastWorld(ox, oy, oz, tx / d, ty / d, tz / d, d) >= d - 0.1;
+    if (d > this.diff.range) return false;
+    return this.world.raycast(ox, oy, oz, tx / d, ty / d, tz / d, d) >= d - 0.1;
   }
 
   private botThink(p: Player, dt: number, now: number) {
     if (!p.alive || this.phase !== 'play') return;
-    const nav = NAV!;
+    const nav = this.nav, D = this.diff;
     let tgt = p.target ? this.players.get(p.target) : undefined;
     if (tgt && (!tgt.alive || tgt.team === p.team)) { tgt = undefined; p.target = 0; }
     if (now >= p.nextScan) {
@@ -334,7 +385,7 @@ export class Game {
           const d = Math.hypot(o.x - p.x, o.z - p.z);
           if (d < bd && this.visible(p, o)) { bd = d; tgt = o; }
         }
-        if (tgt) { p.target = tgt.id; p.reactAt = now + rnd(350, 750); }
+        if (tgt) { p.target = tgt.id; p.reactAt = now + rnd(D.react[0], D.react[1]); }
       }
     }
 
@@ -343,7 +394,7 @@ export class Game {
       const dx = tgt.x - p.x, dz = tgt.z - p.z, dist = Math.hypot(dx, dz);
       const wantYaw = Math.atan2(-dx, -dz);
       const wantPitch = Math.atan2(tgt.y + 1.25 - (p.y + C.EYE_H), dist);
-      p.yaw += Math.max(-6 * dt, Math.min(6 * dt, angDiff(p.yaw, wantYaw)));
+      p.yaw += Math.max(-D.turn * dt, Math.min(D.turn * dt, angDiff(p.yaw, wantYaw)));
       p.pitch += (wantPitch - p.pitch) * Math.min(1, 8 * dt);
       if (now > p.strafeUntil) { p.strafe = Math.random() < 0.5 ? -1 : 1; p.strafeUntil = now + rnd(600, 1500); }
       const fx = dx / (dist || 1), fz = dz / (dist || 1);
@@ -352,13 +403,13 @@ export class Game {
       speed = C.WALK_SPEED * 0.8;
       if (now >= p.reactAt && Math.abs(angDiff(p.yaw, wantYaw)) < 0.2 && now >= p.nextFire && !p.reloadUntil) {
         const w = this.wep(p);
-        const aim = 0.03 + dist * 0.0018;
+        const aim = (0.03 + dist * 0.0018) * D.aim;
         const ay = p.yaw + (Math.random() - 0.5) * 2 * aim, ap = p.pitch + (Math.random() - 0.5) * 2 * aim;
         const dirs: number[] = [];
         for (let k = 0; k < w.pellets; k++) dirs.push(...dirFromAngles(ay + (Math.random() - 0.5) * 2 * w.ads, ap + (Math.random() - 0.5) * 2 * w.ads));
         if (p.mags[p.slot] === 0 && p.res[p.slot] === 0) this.switchSlot(p, 1 - p.slot, now);
         this.fire(p, dirs, now, now);
-        p.nextFire = now + (w.auto ? w.fireMs * rnd(1.6, 3.2) + (Math.random() < 0.12 ? 500 : 0) : w.fireMs * rnd(1.2, 2)); // bursts
+        p.nextFire = now + D.cadence * (w.auto ? w.fireMs * rnd(1.6, 3.2) + (Math.random() < 0.12 ? 500 : 0) : w.fireMs * rnd(1.2, 2)); // bursts
       }
       p.path = [];
     } else {
@@ -386,7 +437,7 @@ export class Game {
     const ml = Math.hypot(mx, mz);
     if (ml > 0) { mx = (mx / ml) * speed; mz = (mz / ml) * speed; }
     const bx = p.x, bz = p.z;
-    moveBody(p, mx, mz, dt, p.jump);
+    this.world.moveBody(p, mx, mz, dt, p.jump);
     p.jump = false;
     // stuck detection
     if (ml > 0 && Math.hypot(p.x - bx, p.z - bz) < speed * dt * 0.3) {

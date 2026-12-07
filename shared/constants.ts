@@ -21,3 +21,6 @@ export const RANGE = 150;
 export const INTERP_MS = 110;
 export const RECONNECT_GRACE_MS = 20000;
 export const MAP_HALF = 30;
+export const PRE_SECONDS = 6;
+export const CROUCH_H = 1.25;
+export const CROUCH_EYE = 1.15;
