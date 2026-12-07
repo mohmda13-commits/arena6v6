@@ -11,7 +11,7 @@ export class Net {
   onMsg: (m: S2C) => void = () => {};
   onStatus: (s: string) => void = () => {};
 
-  constructor(private room: string, private name: string) { this.open(); }
+  constructor(private room: string, private name: string, private w = 0) { this.open(); }
 
   private url() {
     const env = (import.meta as any).env?.VITE_WS_URL as string | undefined;
@@ -26,12 +26,12 @@ export class Net {
     this.ws = ws;
     ws.onopen = () => {
       this.connected = true; this.retry = 0; this.onStatus('');
-      const token = sessionStorage.getItem('tok:' + this.room) || '';
-      this.send({ t: 'join', name: this.name, token });
+      let token = ''; try { token = sessionStorage.getItem('tok:' + this.room) || ''; } catch { /* */ }
+      this.send({ t: 'join', name: this.name, token, w: this.w });
     };
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data) as S2C;
-      if (m.t === 'welcome') sessionStorage.setItem('tok:' + this.room, m.token);
+      if (m.t === 'welcome') try { sessionStorage.setItem('tok:' + this.room, m.token); } catch { /* */ }
       if (m.t === 'pong') this.ping = Math.round(performance.now() - m.c);
       if (m.t === 'full') { this.closed = true; this.onStatus('الغرفة ممتلئة (12/12)'); }
       this.onMsg(m);
@@ -54,12 +54,12 @@ export class LocalNet {
   onMsg: (m: S2C) => void = () => {};
   onStatus: (s: string) => void = () => {};
   private game: any; private handler: ((raw: string) => void) | null = null; private conn: any;
-  constructor(_room: string, private name: string) {
+  constructor(_room: string, private name: string, private w = 0) {
     import('../../server/src/game').then(({ Game }) => {
       this.game = new Game('offline');
       this.conn = { send: (s: string) => this.onMsg(JSON.parse(s)), close: () => {} };
       this.handler = this.game.connect(this.conn);
-      this.handler!(JSON.stringify({ t: 'join', name: this.name, token: '' }));
+      this.handler!(JSON.stringify({ t: 'join', name: this.name, token: '', w: this.w }));
     });
   }
   send(m: C2S) { this.handler?.(JSON.stringify(m)); }

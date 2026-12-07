@@ -1,4 +1,6 @@
 import { App } from './app';
+import { loadoutPicker } from './hud';
+import { sfx } from './audio';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const ls = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } } };
@@ -15,15 +17,19 @@ const showRoom = () => ($('roomlbl').textContent = 'الغرفة: ' + room);
 if (!OFFLINE) showRoom();
 
 let app: App | null = null;
+let pick = Math.max(0, Math.min(3, Number(ls.get('weapon')) || 0));
+const setPick = (w: number) => { pick = w; ls.set('weapon', String(w)); };
+loadoutPicker($('loadout'), pick, setPick);
 function start() {
   const name = nameEl.value.trim().slice(0, 16) || 'Player';
   ls.set('name', name); ls.set('quality', qEl.value);
   if (!OFFLINE) try { history.replaceState(null, '', `?room=${room}`); } catch { /* */ }
   const weak = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 4;
   const q = qEl.value === 'auto' ? (weak ? 'low' : 'medium') : (qEl.value as 'low' | 'medium');
+  sfx.unlock();
   $('menu').classList.add('hidden');
   app?.dispose();
-  app = new App($<HTMLCanvasElement>('c'), room, name, q, qEl.value === 'auto');
+  app = new App($<HTMLCanvasElement>('c'), room, name, q, qEl.value === 'auto', pick, setPick);
   (window as any).__app = app;
   if (!app.input.touch) try { ($<HTMLCanvasElement>('c').requestPointerLock() as any)?.catch?.(() => {}); } catch { /* */ }
   else document.documentElement.requestFullscreen?.().catch(() => {});

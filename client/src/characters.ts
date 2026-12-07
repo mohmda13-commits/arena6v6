@@ -29,6 +29,7 @@ export class Character {
   private legL = new THREE.Group(); private legR = new THREE.Group();
   private upper = new THREE.Group(); private aim = new THREE.Group();
   muzzle = new THREE.Object3D();
+  private gunMeshes: THREE.Mesh[] = [];
   tag: THREE.Sprite;
   private phase = 0;
   deadT = -1;
@@ -51,9 +52,16 @@ export class Character {
     this.aim.position.set(0, 0.25, 0); this.upper.add(this.aim);
     const aL = add(this.aim, G.arm, T.alt, -0.24, 0, 0); aL.rotation.y = -0.35;
     const aR = add(this.aim, G.arm, T.alt, 0.24, -0.02, 0); aR.rotation.y = 0.2;
-    add(this.aim, G.gun, shared.gun, 0.12, -0.04, 0); add(this.aim, G.barrel, shared.gun, 0.12, -0.04, 0);
+    this.gunMeshes.push(add(this.aim, G.gun, shared.gun, 0.12, -0.04, 0), add(this.aim, G.barrel, shared.gun, 0.12, -0.04, 0));
     this.muzzle.position.set(0.12, -0.02, -1.12); this.aim.add(this.muzzle);
     this.tag = makeTag(name, team); this.tag.position.y = 2.15; this.root.add(this.tag);
+  }
+
+  /** Remote weapon silhouette: scale the shared gun per weapon type (0 ar,1 smg,2 sniper,3 shotgun,4 pistol). */
+  setWeapon(w: number) {
+    const len = [1, 0.7, 1.35, 1.05, 0.35][w] ?? 1, thick = [1, 1.05, 0.9, 1.25, 1][w] ?? 1;
+    for (const m of this.gunMeshes) m.scale.set(thick, thick, len);
+    this.muzzle.position.z = -0.2 - 0.92 * len;
   }
 
   setName(name: string) { const old = this.tag; this.tag = makeTag(name, this.team); this.tag.position.y = 2.15; this.root.remove(old); disposeTag(old); this.root.add(this.tag); }

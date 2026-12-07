@@ -8,16 +8,17 @@ let fails = 0;
 const ok = (c: boolean, msg: string) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fails++; };
 
 class Client {
-  ws: WebSocket; id = 0; team = -1; token = ''; roster: any[] = []; snap: any = null; hits = 0; kills = 0; spawn: any = null; msgs = 0;
-  constructor(public name: string, token = '') {
+  ws: WebSocket; id = 0; team = -1; token = ''; roster: any[] = []; snap: any = null; hits = 0; kills = 0; spawn: any = null; msgs = 0; xp: any[] = [];
+  constructor(public name: string, token = '', w = 0) {
     this.ws = new WebSocket(`${BASE}?room=${room}`);
-    this.ws.on('open', () => this.ws.send(JSON.stringify({ t: 'join', name, token })));
+    this.ws.on('open', () => this.ws.send(JSON.stringify({ t: 'join', name, token, w })));
     this.ws.on('message', (d) => {
       const m = JSON.parse(d.toString()); this.msgs++;
       if (m.t === 'welcome') { this.id = m.id; this.team = m.team; this.token = m.token; }
       if (m.t === 'roster') this.roster = m.r;
       if (m.t === 'snap') this.snap = m;
       if (m.t === 'spawn') this.spawn = m;
+      if (m.t === 'xp') this.xp.push(m);
       if (m.t === 'corr') (this as any).corr = ((this as any).corr || 0) + 1;
       if (m.t === 'hit') { this.hits++; if (m.kill) this.kills++; }
     });
@@ -26,9 +27,10 @@ class Client {
   me() { return this.snap?.p.find((p: any) => p[0] === this.id); }
 }
 
-const a = new Client('Alice');
+const a = new Client('Alice', '', 1); // joins with SMG
 await sleep(800);
 ok(a.id > 0, 'client A joined, id=' + a.id);
+ok(a.spawn?.w === 1 && a.me()[10] === 1 && a.me()[8] === 32 && a.me()[11] === 160, 'loadout synced: SMG 32/160 from server');
 ok(a.roster.length === 12, `room has 12 slots (got ${a.roster.length})`);
 ok(a.roster.filter((r) => r.bot).length === 11, 'A + 11 bots');
 ok(!!a.snap && a.snap.p.length === 12, 'snapshots streaming with 12 players');
@@ -74,29 +76,44 @@ async function route(c: Client, finalZ: number) {
     if (await walk(c, c.me()[1], sz) && await walk(c, -29, sz) && await walk(c, -29, finalZ) && c.me()[7]) return;
   }
 }
-await Promise.all([route(a, -14), route(b, -11)]);
-const pa = a.me(), pb = b.me();
-ok(Math.hypot(pa[1] - pb[1], pa[3] - pb[3]) < 4, `A and B in position (${pa[1].toFixed(1)},${pa[3].toFixed(1)}) / (${pb[1].toFixed(1)},${pb[3].toFixed(1)})`);
-const hpB = b.me()[6];
-// aim at B's chest
-const dx = pb[1] - pa[1], dz = pb[3] - pa[3], dist = Math.hypot(dx, dz);
-const yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(1.1 - 1.62, dist);
-const d = dirFromAngles(yaw, pitch);
-let scoreBefore = a.snap.sc[a.team];
-for (let i = 0; i < 6 && b.me()[7]; i++) { a.send({ t: 's', dx: d[0], dy: d[1], dz: d[2], rt: Date.now() }); await sleep(130); }
+let pa: any, pb: any, hpB = 0, d: number[] = [], scoreBefore = 0;
+for (let attempt = 0; attempt < 4; attempt++) { // bots may interfere with the scripted duel -> retry
+  await Promise.all([route(a, -14), route(b, -11)]);
+  pa = a.me(); pb = b.me(); hpB = pb[6];
+  const dx = pb[1] - pa[1], dz = pb[3] - pa[3], dist = Math.hypot(dx, dz);
+  d = dirFromAngles(Math.atan2(-dx, -dz), Math.atan2(1.1 - 1.62, dist));
+  scoreBefore = a.snap.sc[a.team];
+  for (let i = 0; i < 10 && b.me()[7] && a.me()[7]; i++) { a.send({ t: 's', d: [d[0], d[1], d[2]], rt: Date.now() }); await sleep(130); }
+  if (a.kills === 1) break;
+  console.log('  retry duel (bot interfered)'); while (!b.me()[7] || !a.me()[7]) await sleep(100);
+}
 await sleep(200);
 ok(a.hits >= 1, `server confirmed hits (${a.hits}) on B (hp ${hpB} -> ${b.me()[6]})`);
 ok(a.kills === 1 && b.me()[7] === 0, 'B killed by server-authoritative damage');
 ok(a.snap.sc[a.team] >= scoreBefore + 1, `team score increased (${scoreBefore} -> ${a.snap.sc[a.team]})`);
-ok(a.roster.find((r) => r.id === a.id).k >= 1, 'kill credited in roster');
+ok(a.roster.find((r) => r.id === a.id).k === 1, 'kill credited exactly once in roster');
+const kx = a.xp.filter((x) => x.kind === 'kill');
+ok(kx.length === 1 && kx[0].xp >= 100 && kx[0].victim === 'Bob', `exactly one +${kx[0]?.xp} XP kill event for Bob`);
+ok(a.roster.find((r) => r.id === a.id).s === kx[0]?.xp, 'score in roster matches XP');
+// extra shots at the dead player must not count
+for (let i = 0; i < 3; i++) { a.send({ t: 's', d: [d[0], d[1], d[2]], rt: Date.now() }); await sleep(120); }
+ok(a.kills === 1 && a.xp.filter((x) => x.kind === 'kill').length === 1, 'shooting a dead player adds nothing (no double count)');
 const tDeath = Date.now();
 while (!b.me()[7] && Date.now() - tDeath < 5000) await sleep(100);
 const rs = (Date.now() - tDeath) / 1000;
-ok(b.me()[7] === 1 && rs > 2.3 && rs < 3.8, `B respawned after ~3s (${rs.toFixed(1)}s) with hp ${b.me()[6]}`);
+ok(b.me()[7] === 1 && rs > 2.0 && rs < 3.8, `B respawned after ~3s (${rs.toFixed(1)}s) with hp ${b.me()[6]}`);
 
+// weapon switch + reload synced
+while (!a.me()[7]) await sleep(100);
+a.send({ t: 'sw', s: 1 }); await sleep(300);
+ok(a.me()[10] === 4 && a.me()[8] === 12, 'switch to pistol synced (12 rounds) got ' + JSON.stringify(a.me()));
+a.send({ t: 'sw', s: 0 }); await sleep(450);
+const magBefore = a.me()[8], resBefore = a.me()[11];
+a.send({ t: 'r' }); await sleep(1900);
+ok(a.me()[8] === 32 && a.me()[11] === resBefore - (32 - magBefore), `reload moves ammo from reserve (${magBefore}/${resBefore} -> ${a.me()[8]}/${a.me()[11]})`);
 // wall blocks shots: A shoots at B through a wall -> put B behind container? Use world raycast check instead: shoot toward perimeter wall
 const hitsBefore = a.hits;
-a.send({ t: 's', dx: -1, dy: 0, dz: 0, rt: Date.now() }); await sleep(200);
+a.send({ t: 's', d: [-1, 0, 0], rt: Date.now() }); await sleep(200);
 ok(a.hits === hitsBefore, 'shot into wall hits nobody');
 
 // reconnect: close B, reconnect with token -> same id

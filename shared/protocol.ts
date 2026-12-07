@@ -1,15 +1,17 @@
 // Client -> Server
 export type C2S =
-  | { t: 'join'; name: string; token: string }
+  | { t: 'join'; name: string; token: string; w?: number }
   | { t: 'i'; x: number; y: number; z: number; yaw: number; pitch: number } // local state
-  | { t: 's'; dx: number; dy: number; dz: number; rt: number } // shoot (rt = render time, for lag comp)
+  | { t: 's'; d: number[]; rt: number } // shoot: flat list of pellet dirs [dx,dy,dz,...], rt = render time (lag comp)
   | { t: 'r' } // reload
+  | { t: 'sw'; s: number } // switch to slot 0 (primary) / 1 (pistol)
+  | { t: 'lo'; w: number } // choose primary weapon (applies on next spawn)
   | { t: 'ping'; c: number };
 
-// Player entry in snapshot: [id, x, y, z, yaw, pitch, hp, alive, ammo, reloading]
-export type PState = [number, number, number, number, number, number, number, number, number, number];
-export interface RosterEntry { id: number; name: string; team: number; bot: boolean; k: number; d: number }
-// Events: ['f', shooter, ox,oy,oz, ex,ey,ez] fire | ['k', killer, victim, head] | ['h', victim, attacker, dmg]
+// Player entry in snapshot: [id, x, y, z, yaw, pitch, hp, alive, mag, reloading, weaponIdx, reserve]
+export type PState = number[];
+export interface RosterEntry { id: number; name: string; team: number; bot: boolean; k: number; d: number; a: number; s: number }
+// Events: ['f', shooter, ox,oy,oz, ex,ey,ez, hitFlesh, weaponIdx] | ['k', killer, victim, head, weaponIdx] | ['h', victim, attacker, dmg]
 export type Ev = (string | number)[];
 
 export type S2C =
@@ -17,8 +19,9 @@ export type S2C =
   | { t: 'full' }
   | { t: 'snap'; st: number; phase: 'play' | 'end'; left: number; sc: [number, number]; p: PState[]; ev: Ev[] }
   | { t: 'roster'; r: RosterEntry[] }
-  | { t: 'spawn'; x: number; y: number; z: number; yaw: number }
+  | { t: 'spawn'; x: number; y: number; z: number; yaw: number; w: number }
   | { t: 'corr'; x: number; y: number; z: number }
-  | { t: 'hit'; head: boolean; kill: boolean }
+  | { t: 'hit'; head: boolean; kill: boolean; dmg: number }
+  | { t: 'xp'; kind: 'kill' | 'assist'; xp: number; head: boolean; multi: number; victim: string }
   | { t: 'end'; sc: [number, number]; winner: number; r: RosterEntry[] }
   | { t: 'pong'; c: number; st: number };

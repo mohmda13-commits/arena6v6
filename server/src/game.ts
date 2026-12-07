@@ -4,6 +4,7 @@ import { SPAWNS } from '../../shared/map';
 import { moveBody, raycastWorld, rayPlayer, dirFromAngles, collidesAt } from '../../shared/physics';
 import { buildNav, nearestNode, findPath, NavNode } from '../../shared/nav';
 import type { C2S, S2C, PState, RosterEntry, Ev } from '../../shared/protocol';
+import { WEAPONS, PRIMARIES, PISTOL, SWITCH_MS, falloffMul, XP_KILL, XP_ASSIST, XP_HEAD } from '../../shared/weapons';
 
 export interface Conn { send(s: string): void; close(): void }
 
@@ -14,7 +15,9 @@ interface Player {
   conn?: Conn; dcAt: number; lastInput: number;
   x: number; y: number; z: number; yaw: number; pitch: number; vy: number; onGround: boolean;
   hp: number; alive: boolean; respawnAt: number; kills: number; deaths: number;
-  ammo: number; reloadUntil: number; nextFire: number;
+  reloadUntil: number; nextFire: number;
+  prim: number; nextPrim: number; slot: number; mags: [number, number]; res: [number, number];
+  assists: number; score: number; multi: number; lastKillAt: number; dmgBy: Map<number, number>;
   hist: { t: number; x: number; y: number; z: number }[];
   // bot brain
   path: number[]; target: number; reactAt: number; nextScan: number; strafe: number; strafeUntil: number;
@@ -52,13 +55,15 @@ export class Game {
   stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
   humans() { return [...this.players.values()].filter((p) => !p.bot); }
 
-  private mk(team: number, bot: boolean, name: string, token = ''): Player {
+  private mk(team: number, bot: boolean, name: string, token = '', prim = -1): Player {
     const p: Player = {
       id: this.nextId++, name, team, bot, token, dcAt: 0, lastInput: 0,
       x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vy: 0, onGround: true,
-      hp: C.MAX_HP, alive: true, respawnAt: 0, kills: 0, deaths: 0, ammo: C.MAG_SIZE, reloadUntil: 0, nextFire: 0, hist: [],
+      hp: C.MAX_HP, alive: true, respawnAt: 0, kills: 0, deaths: 0, reloadUntil: 0, nextFire: 0, hist: [],
+      prim: 0, nextPrim: bot ? PRIMARIES[Math.floor(Math.random() * 4)] : 0, slot: 0, mags: [0, 0], res: [0, 0], assists: 0, score: 0, multi: 0, lastKillAt: 0, dmgBy: new Map(),
       path: [], target: 0, reactAt: 0, nextScan: 0, strafe: 1, strafeUntil: 0, stuckT: 0, lastX: 0, lastZ: 0, jump: false,
     };
+    if (prim >= 0) p.nextPrim = prim;
     this.players.set(p.id, p);
     this.spawn(p);
     this.rosterDirty = true;
@@ -81,10 +86,13 @@ export class Game {
       md += Math.random() * 4;
       if (md > bd) { bd = md; best = s; }
     }
-    Object.assign(p, { x: best[0] + rnd(-0.5, 0.5), y: 0, z: best[1], vy: 0, hp: C.MAX_HP, alive: true, ammo: C.MAG_SIZE, reloadUntil: 0, path: [], target: 0, hist: [] });
+    Object.assign(p, { x: best[0] + rnd(-0.5, 0.5), y: 0, z: best[1], vy: 0, hp: C.MAX_HP, alive: true, reloadUntil: 0, path: [], target: 0, hist: [] });
+    p.prim = p.nextPrim; p.slot = 0; p.multi = 0; p.dmgBy.clear();
+    const w0 = WEAPONS[p.prim], w1 = WEAPONS[PISTOL];
+    p.mags = [w0.mag, w1.mag]; p.res = [w0.reserve, w1.reserve];
     p.yaw = p.team === 0 ? Math.PI : 0; // face enemy side
     p.pitch = 0;
-    this.send(p, { t: 'spawn', x: p.x, y: p.y, z: p.z, yaw: p.yaw });
+    this.send(p, { t: 'spawn', x: p.x, y: p.y, z: p.z, yaw: p.yaw, w: p.prim });
   }
 
   private send(p: Player, m: S2C) { if (p.conn) try { p.conn.send(JSON.stringify(m)); } catch { /* closed */ } }
@@ -98,7 +106,7 @@ export class Game {
       try { m = JSON.parse(raw); } catch { return; }
       if (m.t === 'join') {
         if (me) return;
-        me = this.join(conn, String(m.name || 'Player').slice(0, 16).replace(/[<>]/g, ''), String(m.token || ''));
+        me = this.join(conn, String(m.name || 'Player').slice(0, 16).replace(/[<>]/g, ''), String(m.token || ''), Number(m.w) || 0);
         if (!me) { conn.send(JSON.stringify({ t: 'full' } satisfies S2C)); conn.close(); }
         return;
       }
@@ -107,7 +115,8 @@ export class Game {
     };
   }
 
-  private join(conn: Conn, name: string, token: string): Player | null {
+  private join(conn: Conn, name: string, token: string, w: number): Player | null {
+    const prim = PRIMARIES.includes(w) ? w : 0;
     // reconnect?
     if (token) for (const p of this.players.values()) if (!p.bot && p.token === token) {
       if (p.conn && p.conn !== conn) try { p.conn.close(); } catch { /* */ }
@@ -124,7 +133,7 @@ export class Game {
     const bots = [...this.players.values()].filter((p) => p.bot && p.team === team).sort((a, b) => Number(a.alive) - Number(b.alive));
     if (bots[0]) this.players.delete(bots[0].id);
     const tk = token || Math.random().toString(36).slice(2) + Date.now().toString(36);
-    const p = this.mk(team, false, name, tk);
+    const p = this.mk(team, false, name, tk, prim);
     p.conn = conn;
     this.welcome(p);
     this.ensureRunning();
@@ -133,7 +142,7 @@ export class Game {
 
   private welcome(p: Player) {
     this.send(p, { t: 'welcome', id: p.id, team: p.team, token: p.token, room: this.room });
-    this.send(p, { t: 'spawn', x: p.x, y: p.y, z: p.z, yaw: p.yaw });
+    this.send(p, { t: 'spawn', x: p.x, y: p.y, z: p.z, yaw: p.yaw, w: p.prim });
     this.send(p, { t: 'roster', r: this.roster() });
   }
 
@@ -159,18 +168,29 @@ export class Game {
         break;
       }
       case 's': {
-        if (![m.dx, m.dy, m.dz, m.rt].every(Number.isFinite)) return;
-        const l = Math.hypot(m.dx, m.dy, m.dz) || 1;
-        this.fire(p, m.dx / l, m.dy / l, m.dz / l, m.rt, now);
+        if (!Array.isArray(m.d) || !Number.isFinite(m.rt) || !m.d.every(Number.isFinite)) return;
+        this.fire(p, m.d, m.rt, now);
         break;
       }
+      case 'sw': this.switchSlot(p, m.s ? 1 : 0, now); break;
+      case 'lo': if (PRIMARIES.includes(m.w)) p.nextPrim = m.w; break;
       case 'r': this.reload(p, now); break;
       case 'ping': this.send(p, { t: 'pong', c: m.c, st: now }); break;
     }
   }
 
+  private wep(p: Player) { return WEAPONS[p.slot ? PISTOL : p.prim]; }
   private reload(p: Player, now: number) {
-    if (p.ammo < C.MAG_SIZE && !p.reloadUntil && p.alive) p.reloadUntil = now + C.RELOAD_MS;
+    const w = this.wep(p);
+    if (p.mags[p.slot] < w.mag && p.res[p.slot] > 0 && !p.reloadUntil && p.alive) p.reloadUntil = now + w.reloadMs;
+  }
+  private switchSlot(p: Player, s: number, now: number) {
+    if (s === p.slot || !p.alive) return;
+    p.slot = s; p.reloadUntil = 0; p.nextFire = now + SWITCH_MS;
+  }
+  private finishReload(p: Player) {
+    const w = this.wep(p), need = w.mag - p.mags[p.slot], take = Math.min(need, p.res[p.slot]);
+    p.mags[p.slot] += take; p.res[p.slot] -= take; p.reloadUntil = 0;
   }
 
   private posAt(p: Player, t: number) {
@@ -185,38 +205,68 @@ export class Game {
     return h[0];
   }
 
-  private fire(p: Player, dx: number, dy: number, dz: number, rt: number, now: number) {
+  /** dirs: flat [dx,dy,dz,...] one per pellet. All hits of one trigger pull are summed, so a kill is counted once. */
+  private fire(p: Player, dirs: number[], rt: number, now: number) {
+    const w = this.wep(p);
     if (!p.alive || this.phase !== 'play' || p.reloadUntil || now < p.nextFire - 25) return;
-    if (p.ammo <= 0) { this.reload(p, now); return; }
-    p.ammo--; p.nextFire = now + C.FIRE_MS;
+    if (p.mags[p.slot] <= 0) { this.reload(p, now); return; }
+    p.mags[p.slot]--; p.nextFire = now + w.fireMs;
     const ox = p.x, oy = p.y + C.EYE_H, oz = p.z;
-    let tWall = raycastWorld(ox, oy, oz, dx, dy, dz, C.RANGE);
     const rewind = p.bot ? now : Math.max(now - 300, Math.min(now, rt));
-    let hit: Player | null = null, head = false;
-    for (const o of this.players.values()) {
-      if (o === p || !o.alive || o.team === p.team) continue;
-      const q = this.posAt(o, rewind);
-      const r = rayPlayer(ox, oy, oz, dx, dy, dz, q.x, q.y, q.z);
-      if (r && r.t < tWall) { tWall = r.t; hit = o; head = r.head; }
+    const dmgTo = new Map<Player, { dmg: number; head: boolean }>();
+    const n = Math.min(w.pellets, Math.floor(dirs.length / 3));
+    for (let k = 0; k < n; k++) {
+      let dx = dirs[k * 3], dy = dirs[k * 3 + 1], dz = dirs[k * 3 + 2];
+      const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+      let tWall = raycastWorld(ox, oy, oz, dx, dy, dz, C.RANGE);
+      let hit: Player | null = null, head = false;
+      for (const o of this.players.values()) {
+        if (o === p || !o.alive || o.team === p.team) continue;
+        const q = this.posAt(o, rewind);
+        const r = rayPlayer(ox, oy, oz, dx, dy, dz, q.x, q.y, q.z);
+        if (r && r.t < tWall) { tWall = r.t; hit = o; head = r.head; }
+      }
+      if (k < 3 || hit) this.events.push(['f', p.id, +ox.toFixed(2), +oy.toFixed(2), +oz.toFixed(2), +(ox + dx * tWall).toFixed(2), +(oy + dy * tWall).toFixed(2), +(oz + dz * tWall).toFixed(2), hit ? 1 : 0, p.slot ? PISTOL : p.prim]);
+      if (hit) {
+        const d = w.dmg * (head ? w.headMul : 1) * falloffMul(w, tWall);
+        const e = dmgTo.get(hit) ?? { dmg: 0, head: false };
+        e.dmg += d; e.head ||= head; dmgTo.set(hit, e);
+      }
     }
-    this.events.push(['f', p.id, +ox.toFixed(2), +oy.toFixed(2), +oz.toFixed(2), +(ox + dx * tWall).toFixed(2), +(oy + dy * tWall).toFixed(2), +(oz + dz * tWall).toFixed(2), hit ? 1 : 0]);
-    if (p.ammo === 0) this.reload(p, now);
-    if (!hit) return;
-    const dmg = head ? C.DMG_HEAD : C.DMG_BODY;
-    hit.hp -= dmg;
-    this.events.push(['h', hit.id, p.id, dmg]);
-    const kill = hit.hp <= 0;
-    if (kill) {
-      hit.hp = 0; hit.alive = false; hit.respawnAt = now + C.RESPAWN_MS; hit.deaths++;
-      p.kills++; this.score[p.team]++; this.rosterDirty = true;
-      this.events.push(['k', p.id, hit.id, head ? 1 : 0]);
+    if (p.mags[p.slot] === 0) this.reload(p, now);
+    for (const [hit, { dmg: raw, head }] of dmgTo) {
+      if (!hit.alive) continue;
+      const dmg = Math.max(1, Math.round(raw));
+      hit.hp -= dmg;
+      hit.dmgBy.set(p.id, (hit.dmgBy.get(p.id) ?? 0) + dmg);
+      this.events.push(['h', hit.id, p.id, dmg]);
+      const kill = hit.hp <= 0;
+      if (kill) this.kill(p, hit, head, now);
+      else if (hit.bot && !hit.target) { hit.target = p.id; hit.reactAt = now + 250; }
+      this.send(p, { t: 'hit', head, kill, dmg });
     }
-    if (hit.bot && hit.alive && !hit.target) { hit.target = p.id; hit.reactAt = now + 250; }
-    this.send(p, { t: 'hit', head, kill });
+  }
+
+  private kill(p: Player, hit: Player, head: boolean, now: number) {
+    // guarded by caller (hit.alive) -> each death is scored exactly once
+    hit.hp = 0; hit.alive = false; hit.respawnAt = now + C.RESPAWN_MS; hit.deaths++;
+    p.kills++; this.score[p.team]++; this.rosterDirty = true;
+    p.multi = now - p.lastKillAt < 4000 ? p.multi + 1 : 1; p.lastKillAt = now;
+    const xp = XP_KILL + (head ? XP_HEAD : 0);
+    p.score += xp;
+    this.send(p, { t: 'xp', kind: 'kill', xp, head, multi: p.multi, victim: hit.name });
+    for (const [aid, d] of hit.dmgBy) {
+      const a = this.players.get(aid);
+      if (!a || a === p || d < 10 || a.team === hit.team) continue;
+      a.assists++; a.score += XP_ASSIST;
+      this.send(a, { t: 'xp', kind: 'assist', xp: XP_ASSIST, head: false, multi: 0, victim: hit.name });
+    }
+    hit.dmgBy.clear();
+    this.events.push(['k', p.id, hit.id, head ? 1 : 0, p.slot ? PISTOL : p.prim]);
   }
 
   roster(): RosterEntry[] {
-    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, bot: p.bot, k: p.kills, d: p.deaths }));
+    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, bot: p.bot, k: p.kills, d: p.deaths, a: p.assists, s: p.score }));
   }
 
   // ---------- main loop ----------
@@ -239,19 +289,19 @@ export class Game {
       this.broadcast({ t: 'end', sc: this.score, winner, r: this.roster() });
     } else if (this.phase === 'end' && now >= this.restartAt) {
       this.phase = 'play'; this.endTime = now + C.MATCH_SECONDS * 1000; this.score = [0, 0];
-      for (const p of this.players.values()) { p.kills = 0; p.deaths = 0; this.spawn(p); }
+      for (const p of this.players.values()) { p.kills = 0; p.deaths = 0; p.assists = 0; p.score = 0; this.spawn(p); }
       this.rosterDirty = true;
     }
 
     for (const p of this.players.values()) {
       if (!p.alive && this.phase === 'play' && now >= p.respawnAt) this.spawn(p);
-      if (p.reloadUntil && now >= p.reloadUntil) { p.reloadUntil = 0; p.ammo = C.MAG_SIZE; }
+      if (p.reloadUntil && now >= p.reloadUntil) this.finishReload(p);
       if (p.bot) this.botThink(p, dt, now);
       p.hist.push({ t: now, x: p.x, y: p.y, z: p.z });
       if (p.hist.length > 12) p.hist.shift();
     }
 
-    const ps: PState[] = [...this.players.values()].map((p) => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), p.hp, p.alive ? 1 : 0, p.ammo, p.reloadUntil ? 1 : 0]);
+    const ps: PState[] = [...this.players.values()].map((p) => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), p.hp, p.alive ? 1 : 0, p.mags[p.slot], p.reloadUntil ? 1 : 0, p.slot ? PISTOL : p.prim, p.res[p.slot]]);
     const left = this.phase === 'play' ? Math.max(0, (this.endTime - now) / 1000) : Math.max(0, (this.restartAt - now) / 1000);
     this.broadcast({ t: 'snap', st: now, phase: this.phase, left: Math.ceil(left), sc: this.score, p: ps, ev: this.events });
     this.events = [];
@@ -301,10 +351,14 @@ export class Game {
       if (dist > 16) { mx += fx; mz += fz; } else if (dist < 6) { mx -= fx * 0.7; mz -= fz * 0.7; }
       speed = C.WALK_SPEED * 0.8;
       if (now >= p.reactAt && Math.abs(angDiff(p.yaw, wantYaw)) < 0.2 && now >= p.nextFire && !p.reloadUntil) {
-        const spread = 0.03 + dist * 0.0018;
-        const d = dirFromAngles(p.yaw + (Math.random() - 0.5) * 2 * spread, p.pitch + (Math.random() - 0.5) * 2 * spread);
-        this.fire(p, d[0], d[1], d[2], now, now);
-        p.nextFire = now + C.FIRE_MS * rnd(1.6, 3.2) + (Math.random() < 0.12 ? 500 : 0); // bursts
+        const w = this.wep(p);
+        const aim = 0.03 + dist * 0.0018;
+        const ay = p.yaw + (Math.random() - 0.5) * 2 * aim, ap = p.pitch + (Math.random() - 0.5) * 2 * aim;
+        const dirs: number[] = [];
+        for (let k = 0; k < w.pellets; k++) dirs.push(...dirFromAngles(ay + (Math.random() - 0.5) * 2 * w.ads, ap + (Math.random() - 0.5) * 2 * w.ads));
+        if (p.mags[p.slot] === 0 && p.res[p.slot] === 0) this.switchSlot(p, 1 - p.slot, now);
+        this.fire(p, dirs, now, now);
+        p.nextFire = now + (w.auto ? w.fireMs * rnd(1.6, 3.2) + (Math.random() < 0.12 ? 500 : 0) : w.fireMs * rnd(1.2, 2)); // bursts
       }
       p.path = [];
     } else {
