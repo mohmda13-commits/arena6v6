@@ -1,0 +1,124 @@
+// Online integration test: independent WebSocket clients against the real server (wrangler dev or node).
+import WebSocket from 'ws';
+import { dirFromAngles } from '../shared/physics';
+const BASE = process.env.WS || 'ws://127.0.0.1:8787/ws';
+const room = 't' + Date.now().toString(36);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let fails = 0;
+const ok = (c: boolean, msg: string) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fails++; };
+
+class Client {
+  ws: WebSocket; id = 0; team = -1; token = ''; roster: any[] = []; snap: any = null; hits = 0; kills = 0; spawn: any = null; msgs = 0;
+  constructor(public name: string, token = '') {
+    this.ws = new WebSocket(`${BASE}?room=${room}`);
+    this.ws.on('open', () => this.ws.send(JSON.stringify({ t: 'join', name, token })));
+    this.ws.on('message', (d) => {
+      const m = JSON.parse(d.toString()); this.msgs++;
+      if (m.t === 'welcome') { this.id = m.id; this.team = m.team; this.token = m.token; }
+      if (m.t === 'roster') this.roster = m.r;
+      if (m.t === 'snap') this.snap = m;
+      if (m.t === 'spawn') this.spawn = m;
+      if (m.t === 'corr') (this as any).corr = ((this as any).corr || 0) + 1;
+      if (m.t === 'hit') { this.hits++; if (m.kill) this.kills++; }
+    });
+  }
+  send(m: any) { this.ws.send(JSON.stringify(m)); }
+  me() { return this.snap?.p.find((p: any) => p[0] === this.id); }
+}
+
+const a = new Client('Alice');
+await sleep(800);
+ok(a.id > 0, 'client A joined, id=' + a.id);
+ok(a.roster.length === 12, `room has 12 slots (got ${a.roster.length})`);
+ok(a.roster.filter((r) => r.bot).length === 11, 'A + 11 bots');
+ok(!!a.snap && a.snap.p.length === 12, 'snapshots streaming with 12 players');
+const b = new Client('Bob');
+await sleep(800);
+ok(b.id > 0 && b.team !== a.team, `client B joined on other team (A=${a.team}, B=${b.team})`);
+ok(b.roster.length === 12 && b.roster.filter((r) => !r.bot).length === 2, 'B replaced a bot: still 12 slots, 2 humans');
+for (const t of [0, 1]) ok(b.roster.filter((r) => r.team === t).length === 6, `team ${t} has 6 players`);
+
+// tick rate
+const n0 = a.msgs; await sleep(1000); const rate = a.msgs - n0;
+ok(rate >= 15 && rate <= 26, `~20Hz snapshots (${rate} msgs/s incl. roster)`);
+
+// movement sync: A moves, B sees it
+const sa = a.me(); const nx = sa[1] + 0.3;
+a.send({ t: 'i', x: nx, y: sa[2], z: sa[3], yaw: 0.5, pitch: 0 }); await sleep(300);
+const seen = b.snap.p.find((p: any) => p[0] === a.id);
+ok(Math.abs(seen[1] - nx) < 0.01 && Math.abs(seen[4] - 0.5) < 0.01, 'B sees A movement + yaw');
+// speed-hack rejected
+a.send({ t: 'i', x: nx + 20, y: 0, z: sa[3], yaw: 0.5, pitch: 0 }); await sleep(300);
+ok(Math.abs(a.me()[1] - nx) < 0.01, 'teleport/speed hack rejected by server');
+
+// server-authoritative hit: place A and B facing each other in open lane, A shoots B
+const place = (c: Client, x: number, z: number, yaw: number) => c.send({ t: 'i', x, y: 0, z, yaw, pitch: 0 });
+// walk them step by step (server validates distance)
+async function walk(c: Client, tx: number, tz: number) {
+  for (let i = 0; i < 200; i++) {
+    const p = c.me(); const dx = tx - p[1], dz = tz - p[3], d = Math.hypot(dx, dz);
+    if (d < 0.05) return true;
+    if (i === 199) console.log("  stuck", c.name, p.slice(0, 4), tx, tz);
+    if (!p[7]) return false;
+    if (process.env.DBG && i < 4) console.log("   step", c.name, p[1], p[3], "->", tx, tz, d);
+    const s = Math.min(d, 0.3); place(c, p[1] + dx / d * s, p[3] + dz / d * s, 0); await sleep(55);
+  }
+  return false;
+}
+// both go to the open x=-29 side lane via corner waypoints (retry if a bot kills them on the way)
+async function route(c: Client, finalZ: number) {
+  for (let k = 0; k < 4; k++) {
+    while (!c.me()[7]) await sleep(100);
+    const sz = c.team === 0 ? -27.6 : 27.6;
+    console.log("  route", c.name, c.me().slice(0, 4), "hp", c.me()[6], "corr", (c as any).corr);
+    if (await walk(c, c.me()[1], sz) && await walk(c, -29, sz) && await walk(c, -29, finalZ) && c.me()[7]) return;
+  }
+}
+await Promise.all([route(a, -14), route(b, -11)]);
+const pa = a.me(), pb = b.me();
+ok(Math.hypot(pa[1] - pb[1], pa[3] - pb[3]) < 4, `A and B in position (${pa[1].toFixed(1)},${pa[3].toFixed(1)}) / (${pb[1].toFixed(1)},${pb[3].toFixed(1)})`);
+const hpB = b.me()[6];
+// aim at B's chest
+const dx = pb[1] - pa[1], dz = pb[3] - pa[3], dist = Math.hypot(dx, dz);
+const yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(1.1 - 1.62, dist);
+const d = dirFromAngles(yaw, pitch);
+let scoreBefore = a.snap.sc[a.team];
+for (let i = 0; i < 6 && b.me()[7]; i++) { a.send({ t: 's', dx: d[0], dy: d[1], dz: d[2], rt: Date.now() }); await sleep(130); }
+await sleep(200);
+ok(a.hits >= 1, `server confirmed hits (${a.hits}) on B (hp ${hpB} -> ${b.me()[6]})`);
+ok(a.kills === 1 && b.me()[7] === 0, 'B killed by server-authoritative damage');
+ok(a.snap.sc[a.team] >= scoreBefore + 1, `team score increased (${scoreBefore} -> ${a.snap.sc[a.team]})`);
+ok(a.roster.find((r) => r.id === a.id).k >= 1, 'kill credited in roster');
+const tDeath = Date.now();
+while (!b.me()[7] && Date.now() - tDeath < 5000) await sleep(100);
+const rs = (Date.now() - tDeath) / 1000;
+ok(b.me()[7] === 1 && rs > 2.3 && rs < 3.8, `B respawned after ~3s (${rs.toFixed(1)}s) with hp ${b.me()[6]}`);
+
+// wall blocks shots: A shoots at B through a wall -> put B behind container? Use world raycast check instead: shoot toward perimeter wall
+const hitsBefore = a.hits;
+a.send({ t: 's', dx: -1, dy: 0, dz: 0, rt: Date.now() }); await sleep(200);
+ok(a.hits === hitsBefore, 'shot into wall hits nobody');
+
+// reconnect: close B, reconnect with token -> same id
+const oldId = b.id, tok = b.token; b.ws.close(); await sleep(500);
+const b2 = new Client('Bob', tok); await sleep(800);
+ok(b2.id === oldId && b2.roster.length === 12, 'B reconnected into same slot with token');
+
+// 3rd/4th human -> bots replaced, teams balanced
+const c = new Client('Carl'), e = new Client('Dana'); await sleep(900);
+const hum = e.roster.filter((r) => !r.bot);
+ok(e.roster.length === 12 && hum.length === 4, `4 humans + 8 bots (${hum.length})`);
+ok(hum.filter((r) => r.team === 0).length === 2, 'humans balanced 2v2');
+
+// bots are active (moving + shooting)
+const p1 = new Map(a.snap.p.map((p: any) => [p[0], p])); await sleep(2000);
+const moved = a.snap.p.filter((p: any) => { const o: any = p1.get(p[0]); return o && a.roster.find((r) => r.id === p[0])?.bot && Math.hypot(p[1] - o[1], p[3] - o[3]) > 1; }).length;
+ok(moved >= 4, `bots move around (${moved} moved >1m in 2s)`);
+let shots = 0; const h = (d: any) => { const m = JSON.parse(d.toString()); if (m.t === 'snap') shots += m.ev.filter((x: any) => x[0] === 'f').length; };
+a.ws.on('message', h); await sleep(8000); a.ws.off('message', h);
+ok(shots > 0, `bots fire at enemies (${shots} shots in 8s), score ${a.snap.sc}`);
+
+for (const x of [a, b2, c, e]) x.ws.close();
+await sleep(300);
+console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
+process.exit(fails ? 1 : 0);

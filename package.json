@@ -1,0 +1,28 @@
+{
+  "name": "arena6v6",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:client": "vite",
+    "dev:server": "wrangler dev --port 8787",
+    "dev:node": "tsx server/dev-node.ts",
+    "build": "tsc --noEmit && tsc --noEmit -p server && vite build",
+    "deploy": "vite build && wrangler deploy",
+    "test:online": "tsx tests/online.test.ts"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.2",
+    "concurrently": "^10.1.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "wrangler": "^4.171.1",
+    "ws": "^8.23.1"
+  }
+}

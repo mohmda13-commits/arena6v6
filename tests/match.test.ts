@@ -1,0 +1,20 @@
+// Unit test: match end -> winner -> automatic restart; disconnect grace -> bot backfill.
+import { Game } from '../server/src/game';
+const msgs: any[] = [];
+const g = new Game('unit');
+const on = g.connect({ send: (s) => msgs.push(JSON.parse(s)), close() {} });
+on(JSON.stringify({ t: 'join', name: 'U', token: '' }));
+g.stop();
+g.score = [3, 7]; g.endTime = Date.now() - 1; g.tick();
+const end = msgs.find((m) => m.t === 'end');
+let ok = !!end && end.winner === 1 && g.phase === 'end';
+console.log(ok ? 'PASS' : 'FAIL', 'match ends after timer, red wins 3:7');
+g.restartAt = Date.now() - 1; g.tick();
+const ok2 = g.phase === 'play' && g.score[0] === 0 && g.score[1] === 0 && g.endTime - Date.now() > 299000;
+console.log(ok2 ? 'PASS' : 'FAIL', 'match restarts automatically with 5:00 and reset score');
+const me = [...g.players.values()].find((p) => !p.bot)!;
+g.disconnect((me as any).conn); (me as any).dcAt = Date.now() - 60000; g.tick();
+const ok3 = g.players.size === 12 && [...g.players.values()].every((p) => p.bot);
+console.log(ok3 ? 'PASS' : 'FAIL', 'disconnected human replaced by bot after grace period');
+g.stop();
+process.exit(ok && ok2 && ok3 ? 0 : 1);
