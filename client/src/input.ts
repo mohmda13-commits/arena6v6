@@ -20,7 +20,7 @@ export class Input {
     addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'Tab') this.board = false; }, o);
     addEventListener('blur', () => { this.keys.clear(); this.fire = false; }, o);
     addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) { this.lookX += e.movementX * this.sens; this.lookY += e.movementY * this.sens; } }, o);
-    canvas.addEventListener('mousedown', (e) => { if (this.touch) return; if (document.pointerLockElement !== canvas) { canvas.requestPointerLock(); return; } if (e.button === 0) this.fire = true; }, o);
+    canvas.addEventListener('mousedown', (e) => { if (this.touch) return; if (document.pointerLockElement !== canvas) { try { (canvas.requestPointerLock() as any)?.catch?.(() => {}); } catch { /* sandboxed */ } return; } if (e.button === 0) this.fire = true; }, o);
     addEventListener('mouseup', (e) => { if (e.button === 0) this.fire = false; }, o);
     if (this.touch) this.setupTouch(o);
   }

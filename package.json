@@ -9,6 +9,7 @@
     "dev:node": "tsx server/dev-node.ts",
     "build": "tsc --noEmit && tsc --noEmit -p server && vite build",
     "deploy": "vite build && wrangler deploy",
+    "build:offline": "VITE_OFFLINE=1 vite build --outDir ../dist-offline",
     "test:online": "tsx tests/online.test.ts"
   },
   "dependencies": {

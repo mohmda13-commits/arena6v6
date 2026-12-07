@@ -8,7 +8,7 @@ import { Character } from './characters';
 import { Viewmodel } from './weapon';
 import { Effects } from './effects';
 import { Input } from './input';
-import { Net } from './net';
+import { Net, LocalNet } from './net';
 import { Hud } from './hud';
 
 type Quality = 'low' | 'medium';
@@ -22,7 +22,7 @@ export class App {
   vm: Viewmodel | null = null;
   fx: Effects;
   input: Input;
-  net: Net;
+  net: Net | LocalNet;
   hud = new Hud();
   me: Body & { yaw: number; pitch: number } = { x: 0, y: 0, z: 0, vy: 0, onGround: true, yaw: 0, pitch: 0 };
   myId = 0; myTeam = 0; alive = true; hp = 100; ammo = C.MAG_SIZE; reloading = false;
@@ -58,7 +58,7 @@ export class App {
     this.scene.add(this.camera);
     addEventListener('resize', this.resize);
     this.resize();
-    this.net = new Net(room, name);
+    this.net = (import.meta as any).env?.VITE_OFFLINE ? new LocalNet(room, name) : new Net(room, name);
     this.net.onMsg = (m) => this.onMsg(m);
     this.net.onStatus = (s) => this.hud.status(s);
     document.addEventListener('pointerlockchange', this.plc);
