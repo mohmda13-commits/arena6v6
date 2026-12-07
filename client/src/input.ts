@@ -6,7 +6,7 @@ export class Input {
   moveX = 0; moveY = 0; // touch joystick
   touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
   sens = 0.0022;
-  private joyId = -1; private lookId = -1; private lx = 0; private ly = 0; private jx = 0; private jy = 0;
+  private joyId = -1; private looks = new Map<number, { x: number; y: number }>(); private fireId = -1; private jx = 0; private jy = 0;
   private ac = new AbortController();
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -32,7 +32,14 @@ export class Input {
       el.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); down(); }, { ...o, passive: false });
       el.addEventListener('touchend', (e) => { e.preventDefault(); up?.(); }, { ...o, passive: false });
     };
-    btn('tfire', () => (this.fire = true), () => (this.fire = false));
+    // fire button: hold to shoot AND drag the same finger to aim
+    const fireEl = document.getElementById('tfire')!;
+    fireEl.addEventListener('touchstart', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const t = e.changedTouches[0];
+      this.fire = true; this.fireId = t.identifier; this.looks.set(t.identifier, { x: t.clientX, y: t.clientY });
+      fireEl.classList.add('on');
+    }, { ...o, passive: false });
     btn('tjump', () => (this.jumpPressed = true));
     btn('treload', () => (this.reloadPressed = true));
     addEventListener('touchstart', (e) => {
@@ -41,7 +48,7 @@ export class Input {
         if (t.clientX < innerWidth * 0.4 && this.joyId < 0) {
           this.joyId = t.identifier; this.jx = t.clientX; this.jy = t.clientY;
           joy.style.left = t.clientX - 65 + 'px'; joy.style.top = t.clientY - 65 + 'px'; joy.style.bottom = 'auto';
-        } else if (this.lookId < 0) { this.lookId = t.identifier; this.lx = t.clientX; this.ly = t.clientY; }
+        } else this.looks.set(t.identifier, { x: t.clientX, y: t.clientY });
       }
     }, { ...o, passive: false });
     addEventListener('touchmove', (e) => {
@@ -52,16 +59,18 @@ export class Input {
           if (l > m) { dx *= m / l; dy *= m / l; }
           this.moveX = dx / m; this.moveY = dy / m;
           knob.style.transform = `translate(${dx}px,${dy}px)`;
-        } else if (t.identifier === this.lookId) {
-          this.lookX += (t.clientX - this.lx) * 0.0055; this.lookY += (t.clientY - this.ly) * 0.0055;
-          this.lx = t.clientX; this.ly = t.clientY;
+        } else {
+          const l = this.looks.get(t.identifier); if (!l) continue;
+          this.lookX += (t.clientX - l.x) * 0.0055; this.lookY += (t.clientY - l.y) * 0.0055;
+          l.x = t.clientX; l.y = t.clientY;
         }
       }
     }, { ...o, passive: false });
     const end = (e: TouchEvent) => {
       for (const t of Array.from(e.changedTouches)) {
         if (t.identifier === this.joyId) { this.joyId = -1; this.moveX = this.moveY = 0; knob.style.transform = ''; }
-        if (t.identifier === this.lookId) this.lookId = -1;
+        this.looks.delete(t.identifier);
+        if (t.identifier === this.fireId) { this.fireId = -1; this.fire = false; document.getElementById('tfire')!.classList.remove('on'); }
       }
     };
     addEventListener('touchend', end, o); addEventListener('touchcancel', end, o);
