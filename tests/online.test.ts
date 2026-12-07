@@ -94,7 +94,7 @@ ok(a.snap.sc[a.team] >= scoreBefore + 1, `team score increased (${scoreBefore} -
 ok(a.roster.find((r) => r.id === a.id).k === 1, 'kill credited exactly once in roster');
 const kx = a.xp.filter((x) => x.kind === 'kill');
 ok(kx.length === 1 && kx[0].xp >= 100 && kx[0].victim === 'Bob', `exactly one +${kx[0]?.xp} XP kill event for Bob`);
-ok(a.roster.find((r) => r.id === a.id).s === kx[0]?.xp, 'score in roster matches XP');
+await sleep(150); ok(a.roster.find((r) => r.id === a.id).s === a.xp.reduce((t, x) => t + x.xp, 0), 'score in roster matches sum of XP events');
 // extra shots at the dead player must not count
 for (let i = 0; i < 3; i++) { a.send({ t: 's', d: [d[0], d[1], d[2]], rt: Date.now() }); await sleep(120); }
 ok(a.kills === 1 && a.xp.filter((x) => x.kind === 'kill').length === 1, 'shooting a dead player adds nothing (no double count)');
