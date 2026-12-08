@@ -64,11 +64,12 @@ export function pbr(ctx: KitCtx, painter: Painter, opts: { size?: number; seed?:
 }
 
 export function material(ctx: KitCtx, set: PBRSet | null, p: { color?: number; roughness?: number; metalness?: number; normalScale?: number; vertexColors?: boolean; side?: THREE.Side; transparent?: boolean; alphaTest?: number } = {}) {
-  if (ctx.quality === 'low') return new THREE.MeshLambertMaterial({ map: set?.map ?? null, color: p.color ?? 0xffffff, vertexColors: p.vertexColors, side: p.side, transparent: p.transparent, alphaTest: p.alphaTest });
+  const opt: Record<string, unknown> = { map: set?.map ?? null, color: p.color ?? 0xffffff };
+  for (const k of ['vertexColors', 'side', 'transparent', 'alphaTest'] as const) if (p[k] !== undefined) opt[k] = p[k];
+  if (ctx.quality === 'low') return new THREE.MeshLambertMaterial(opt);
   return new THREE.MeshStandardMaterial({
-    map: set?.map ?? null, normalMap: set?.normalMap ?? null, roughnessMap: set?.roughnessMap ?? null,
-    normalScale: new THREE.Vector2(p.normalScale ?? 1, p.normalScale ?? 1),
-    color: p.color ?? 0xffffff, roughness: p.roughness ?? 0.85, metalness: p.metalness ?? 0, vertexColors: p.vertexColors, side: p.side, transparent: p.transparent, alphaTest: p.alphaTest,
+    ...opt, normalMap: set?.normalMap ?? null, roughnessMap: set?.roughnessMap ?? null,
+    normalScale: new THREE.Vector2(p.normalScale ?? 1, p.normalScale ?? 1), roughness: p.roughness ?? 0.85, metalness: p.metalness ?? 0,
   });
 }
 

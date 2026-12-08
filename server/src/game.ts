@@ -126,13 +126,22 @@ export class Game {
       let md = Infinity;
       for (const o of this.players.values()) if (o.team !== p.team && o.alive) md = Math.min(md, Math.hypot(o.x - s[0], o.z - s[1]));
       md += Math.random() * 4;
+      // never stack on a teammate that is standing on this spot
+      for (const o of this.players.values()) if (o !== p && o.team === p.team && o.alive && Math.hypot(o.x - s[0], o.z - s[1]) < 2.2) md -= 1000;
       if (md > bd) { bd = md; best = s; }
     }
     Object.assign(p, { x: best[0] + rnd(-0.5, 0.5), y: this.world.groundBelow(best[0], 50, best[1]), z: best[1], vy: 0, stance: 0, hp: C.MAX_HP, alive: true, reloadUntil: 0, path: [], target: 0, hist: [] });
     p.prim = p.nextPrim; p.slot = 0; p.multi = 0; p.dmgBy.clear();
     const w0 = WEAPONS[p.prim], w1 = WEAPONS[PISTOL];
     p.mags = [w0.mag, w1.mag]; p.res = [w0.reserve, w1.reserve];
-    p.yaw = p.team === 0 ? Math.PI : 0; // face enemy side
+    // face the enemy side, turned toward the most open direction (spawns often have cover right in front)
+    const base = p.team === 0 ? Math.PI : 0;
+    let by = base, bc = -1;
+    for (const off of [0, 0.45, -0.45, 0.9, -0.9]) {
+      const y = base + off, c = Math.min(12, this.world.raycast(p.x, p.y + 1.4, p.z, -Math.sin(y), 0, -Math.cos(y), 12)) - Math.abs(off) * 2;
+      if (c > bc) { bc = c; by = y; }
+    }
+    p.yaw = by;
     p.pitch = 0;
     this.send(p, { t: 'spawn', x: p.x, y: p.y, z: p.z, yaw: p.yaw, w: p.prim });
   }

@@ -535,12 +535,10 @@ export class App implements GameHandle {
       if (alive || r.char.deadT < 0) { r.char.root.position.set(x, y, z); r.char.root.rotation.y = yaw; }
       r.char.update(dt, Math.min(spd, 9), pitch, alive, r.stance);
       if (alive && checkTags) {
-        let vis = r.team === this.myTeam;
-        if (!vis) {
-          const ox = this.camera.position.x, oy = this.camera.position.y, oz = this.camera.position.z;
-          const dx = x - ox, dy = y + 2 - oy, dz = z - oz, d = Math.hypot(dx, dy, dz);
-          vis = d < 40 && this.world.raycast(ox, oy, oz, dx / d, dy / d, dz / d, d) >= d - 0.2;
-        }
+        const ox = this.camera.position.x, oy = this.camera.position.y, oz = this.camera.position.z;
+        const dx = x - ox, dy = y + 2 - oy, dz = z - oz, d = Math.hypot(dx, dy, dz);
+        let vis = d > 3.5 && r.team === this.myTeam; // tags of very close soldiers would cover the screen
+        if (!vis && d > 3.5) vis = d < 40 && this.world.raycast(ox, oy, oz, dx / d, dy / d, dz / d, d) >= d - 0.2;
         r.char.tag.visible = vis;
       }
     }
