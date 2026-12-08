@@ -27,6 +27,8 @@ export interface BuildCtx {
   T: (x: number, z: number) => number;
   /** visual-only obstacles placed so far (clutter avoids them) */
   occ: Rect[];
+  /** paved ground (roads, lots, plaza, sidewalks) once the roads are drawn */
+  paved?: (x: number, z: number) => boolean;
   /** door / opening positions (clutter keeps clear) */
   openings: { x: number; z: number; y: number; r: number }[];
   /** blinking light positions (radio tower) */

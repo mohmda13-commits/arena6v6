@@ -256,7 +256,7 @@ function motel(f: F, color: number) {
   f.stairs(11.2, 12.4, -4.125, 3.6, 0, H, 12, '-v');
   f.floor(-9.875, 9.875, -3.875, 3.875, 0, 'carpet'); f.floor(-9.875, 9.875, -3.875, 3.875, H, 'carpet');
   [-8, -4, 0, 4, 8].forEach((c, i) => { f.loot(c - 0.4, 0, 0, 1); f.loot(c - 0.4, H, 0, i % 2 ? 2 : 1); });
-  f.deco('motelsign', -12, 0, -7, {});
+  f.deco('motelsign', -12, 0, -7, {}); f.box(-12.14, -11.86, -7.14, -6.86, 0, 6.5, 'pole', { custom: true }); // sign pole collides
 }
 
 /** garage / workshop 12 x 10, big door (front at -v) */
@@ -357,7 +357,7 @@ bench(-25, -8, true); bench(-13, -8, true); streetLamp(-28, -7, 0); streetLamp(-
   for (const u of [-3, 3]) for (const v of [-1.2, 1.2]) G.box(cx + u - 0.35, cx + u + 0.35, cz + v - 0.55, cz + v + 0.55, 0, 1.6, 'pump');
   for (const u of [-3, 3]) G.box(cx + u - 0.6, cx + u + 0.6, cz - 2.0, cz + 2.0, 0, 0.2, 'step');
   deco.push({ k: 'sign', x: cx, y: 4.85, z: cz - 5.05, w: 8, h: 0.45, t: 'SARAB FUEL', c: 0xb8361f, r: 0 });
-  deco.push({ k: 'pricesign', x: 6.5, y: 0, z: -7.5 });
+  deco.push({ k: 'pricesign', x: 6.5, y: 0, z: -7.5 }); G.box(6.37, 6.63, -7.63, -7.37, 0, 2.3, 'pole', { custom: true }); // price-sign pole collides
   const kiosk = new F(29, -13, 3);
   kiosk.wallU(-4.5, 4.5, -3.5, 0.22, 0, 3.4, [shop(-3.6, -0.8), door(0.2, 1.3), shop(2, 3.8)], WALL, PAL.white);
   kiosk.wallU(-4.5, 4.5, 3.5, 0.22, 0, 3.4, [door(2.6, 3.6)], WALL, PAL.white);

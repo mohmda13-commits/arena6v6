@@ -53,7 +53,8 @@ export function makeGround(def: MapDef): Ground {
     }
     return k;
   };
-  const mesas = [0.4, 1.5, 2.3, 3.4, 4.3, 5.4].map((a, i) => ({ x: Math.cos(a) * (215 + i * 9), z: Math.sin(a) * (215 + i * 9), r: 48 + (i % 3) * 14, h: 18 + (i % 2) * 8 }));
+  // distant mesas, placed between the roads leaving town and away from the dry river's course
+  const mesas = [35, 55, 120, 150, 205, 235, 310, 335].map((deg, i) => { const a = (deg * Math.PI) / 180, d = 225 + (i % 3) * 14; return { x: Math.cos(a) * d, z: Math.sin(a) * d, r: 46 + ((i * 7) % 3) * 10, h: 16 + (i % 3) * 5 }; });
   const h = (x: number, z: number) => {
     const m = Math.max(Math.abs(x), Math.abs(z));
     if (m <= half + 0.5) return terrainHeight(def, x, z);
@@ -63,7 +64,7 @@ export function makeGround(def: MapDef): Ground {
     const dunes = (vnoise(x, z, 47, 1) * 0.75 + vnoise(x, z, 23, 2) * 0.25) * 9 * smooth(8, 80, o);
     let me = 0;
     for (const s of mesas) { const d = Math.hypot(x - s.x, z - s.z); if (d < s.r) { const k = smooth(s.r, s.r * 0.62, d); me = Math.max(me, s.h * k * (0.9 + 0.1 * smooth(s.r * 0.62, 0, d)) + (vnoise(x, z, 11, 7) - 0.5) * 2.5 * k); } }
-    return y + (berm + dunes) * keep + me * (1 - corridor(x, z));
+    return y + (berm + dunes) * keep + me * keep;
   };
   return { h, wadi: (x, z) => -terrainHeight(wadiDef, x, z), corridor, outRoads };
 }
@@ -104,7 +105,7 @@ export function buildTerrain(c: BuildCtx, g: Ground): TerrainOut {
     let k = 0.88 + n2 * 0.14 + (n1 - 0.5) * 0.1 + (n3 - 0.5) * 0.05;
     let r = 1.0, gg = 0.955, b = 0.89;
     const wd = g.wadi(x, z), wk = smooth(0.25, 2.6, wd);
-    r *= 1 - 0.16 * wk; gg *= 1 - 0.14 * wk; b *= 1 - 0.06 * wk;
+    r *= 1 - 0.1 * wk; gg *= 1 - 0.09 * wk; b *= 1 - 0.04 * wk;
     const sl = 1 - ny; k *= 1 - Math.min(0.12, sl * 0.6);
     const dk = dirtK(x, z); r *= 1 - 0.1 * dk; gg *= 1 - 0.13 * dk; b *= 1 - 0.14 * dk;
     const out = Math.max(Math.abs(x), Math.abs(z)) - half; if (out > 0) { const t = smooth(0, 60, out); r *= 1 + 0.03 * t; b *= 1 - 0.05 * t; }
@@ -207,6 +208,7 @@ export function drawRoads(c: BuildCtx, g: Ground, outerFlat: Acc, outerMain: Acc
     }
     for (const a of add) grid[a] = K_WALK;
   }
+  c.paved = (x: number, z: number) => { const i = Math.floor(x + half), k = Math.floor(z + half); return i >= 0 && k >= 0 && i < N && k < N && grid[k * N + i] >= K_ASPH; };
   // greedy rectangles per kind, split at 40 m bins, draped where the ground is uneven
   const done = new Uint8Array(N * N);
   for (let k = 0; k < N; k++) for (let i = 0; i < N; i++) {

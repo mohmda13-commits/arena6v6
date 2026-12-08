@@ -435,7 +435,7 @@ P[L.sand] = (g, s, r, k) => {
   speck(g, s, s / 5, (r) => { const v = 110 + r() * 80; return rgbS(v, v * 0.82, v * 0.62, 0.85); }, 0.8, 3.5, r);
 };
 P[L.gravel] = (g, s, r, k) => {
-  fill(g, s, '#a89680');
+  fill(g, s, '#b3a189');
   k.over(g, s, k.nz[1], 2, 0.15, 'multiply');
   // dried mud cracks
   cracks(g, s, 14, 'rgba(70,55,40,.45)', r, 7, 1.2);

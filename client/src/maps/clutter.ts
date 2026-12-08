@@ -18,6 +18,7 @@ const rz90 = () => new THREE.Matrix4().makeRotationZ(Math.PI / 2);
 const WALLS = new Set(['plaster', 'metal', 'wood']);
 
 function onRoad(c: BuildCtx, x: number, z: number, pad = 0.5) {
+  if (c.paved && (c.paved(x, z) || c.paved(x - pad, z) || c.paved(x + pad, z) || c.paved(x, z - pad) || c.paved(x, z + pad))) return true;
   for (const [x0, z0, x1, z1, k] of c.def.roads) {
     if (k === 'dirt') continue;
     if (x > Math.min(x0, x1) - pad && x < Math.max(x0, x1) + pad && z > Math.min(z0, z1) - pad && z < Math.max(z0, z1) + pad) return true;
