@@ -1,5 +1,5 @@
 // Shared art kit for weapons, hands and soldiers.
-// Everything is drawn with ONE "palette" material per team: each part's colour, roughness, metalness and
+// Everything is drawn with ONE "palette" material per outfit: each part's colour, roughness, metalness and
 // emissive come from a 32x1 palette texture looked up through the `uv1` attribute, while `uv` carries a
 // box-projected tiling detail normal map. That lets every static part of a weapon (or a whole soldier)
 // merge into a single geometry = a single draw call, without losing material variety.
@@ -16,7 +16,7 @@ export const PAL = {
   anodized: 29, olive: 30, white: 31,
 } as const;
 const PAL_N = 32;
-// [team0 colour, team1 colour, roughness, metalness, emissive?]
+// [base colour, (unused legacy colour), roughness, metalness, emissive?] — outfit colours override some slots
 type Entry = [number, number, number, number, number?];
 const ENTRIES: Entry[] = [
   [0x3a3f46, 0x3a3f46, 0.42, 0.65], // gunmetal
@@ -53,14 +53,27 @@ const ENTRIES: Entry[] = [
   [0xd8d8d0, 0xd8d8d0, 0.6, 0.0], // white marking
 ];
 
+/** Survivor outfits (battle royale: no teams). Per outfit: palette slot -> colour. Muted, readable, never neon. */
+const OUTFIT: Partial<Record<number, number>>[] = [
+  { [PAL.accent]: 0xd08a2a, [PAL.glow]: 0xffb070, [PAL.sleeve]: 0x6e6450, [PAL.sleeveDark]: 0x5a523f, [PAL.pants]: 0x5a5040, [PAL.vest]: 0x8a7552, [PAL.helmet]: 0x9c8a64, [PAL.pack]: 0x6a5e46 }, // desert
+  { [PAL.accent]: 0x5fb0ff, [PAL.glow]: 0x8fdcff, [PAL.sleeve]: 0x3d4249, [PAL.sleeveDark]: 0x30353b, [PAL.pants]: 0x30343a, [PAL.vest]: 0x4a4f57, [PAL.helmet]: 0x5a6068, [PAL.pack]: 0x3a3e44 }, // urban
+  { [PAL.accent]: 0x9fd04a, [PAL.glow]: 0xc8ff8a, [PAL.sleeve]: 0x3a4632, [PAL.sleeveDark]: 0x2e3828, [PAL.pants]: 0x2f3a2a, [PAL.vest]: 0x3f5236, [PAL.helmet]: 0x4b5e3c, [PAL.pack]: 0x3d4635 }, // forest
+  { [PAL.accent]: 0xff5a3a, [PAL.glow]: 0xffb08a, [PAL.sleeve]: 0x4e2c28, [PAL.sleeveDark]: 0x3e2420, [PAL.pants]: 0x3a2622, [PAL.vest]: 0x7a2e26, [PAL.helmet]: 0x8a3a2e, [PAL.pack]: 0x4a3430 }, // crimson
+  { [PAL.accent]: 0x3c9dff, [PAL.glow]: 0x8fd0ff, [PAL.sleeve]: 0x2c3a52, [PAL.sleeveDark]: 0x232f44, [PAL.pants]: 0x232c3c, [PAL.vest]: 0x2d4a78, [PAL.helmet]: 0x3b5f9a, [PAL.pack]: 0x2e3848 }, // navy
+  { [PAL.accent]: 0xb25cff, [PAL.glow]: 0xd0a0ff, [PAL.sleeve]: 0x222428, [PAL.sleeveDark]: 0x1b1d20, [PAL.pants]: 0x1c1e21, [PAL.vest]: 0x26282c, [PAL.helmet]: 0x2e3136, [PAL.pack]: 0x26282b }, // black ops
+  { [PAL.accent]: 0x2fbfa0, [PAL.glow]: 0x8ff0dc, [PAL.sleeve]: 0x8f8672, [PAL.sleeveDark]: 0x77705f, [PAL.pants]: 0x6e6656, [PAL.vest]: 0xb8ad94, [PAL.helmet]: 0xcfc6b0, [PAL.pack]: 0x8a8270 }, // sand white
+  { [PAL.accent]: 0xffd04a, [PAL.glow]: 0xffe7a0, [PAL.sleeve]: 0x5e4630, [PAL.sleeveDark]: 0x4c3826, [PAL.pants]: 0x48382a, [PAL.vest]: 0x8a5a2a, [PAL.helmet]: 0x9a6a36, [PAL.pack]: 0x5a4632 }, // rust
+];
+export const OUTFIT_COUNT = OUTFIT.length;
+
 const palCache: { map: THREE.DataTexture; orm: THREE.DataTexture; emi: THREE.DataTexture }[] = [];
-/** Cached palette textures for a team (shared; never dispose). */
-export function paletteTextures(team: number) {
-  team = team ? 1 : 0;
-  if (palCache[team]) return palCache[team];
+/** Cached palette textures for an outfit 0..OUTFIT_COUNT-1 (shared; never dispose). */
+export function paletteTextures(outfit: number) {
+  outfit = ((outfit | 0) % OUTFIT_COUNT + OUTFIT_COUNT) % OUTFIT_COUNT;
+  if (palCache[outfit]) return palCache[outfit];
   const col = new Uint8Array(PAL_N * 4), orm = new Uint8Array(PAL_N * 4), emi = new Uint8Array(PAL_N * 4);
   ENTRIES.forEach((e, i) => {
-    const c = team ? e[1] : e[0];
+    const c = OUTFIT[outfit][i] ?? e[0];
     col.set([(c >> 16) & 255, (c >> 8) & 255, c & 255, 255], i * 4);
     orm.set([255, Math.round(e[2] * 255), Math.round(e[3] * 255), 255], i * 4);
     const em = e[4] === undefined ? 0 : e[4] === 1 ? c : e[4];
@@ -71,7 +84,7 @@ export function paletteTextures(team: number) {
     t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.channel = 1;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
   };
-  return (palCache[team] = { map: mk(col, true), orm: mk(orm, false), emi: mk(emi, true) });
+  return (palCache[outfit] = { map: mk(col, true), orm: mk(orm, false), emi: mk(emi, true) });
 }
 
 // ------------------------------------------------------------------ detail textures
@@ -119,8 +132,8 @@ export function detailNormal(kind: 'hard' | 'cloth') {
  * A new palette material (cheap: textures are cached and shared, so disposing the material is enough).
  * `cloth` switches to the fabric detail normal map (characters).
  */
-export function paletteMaterial(team: number, opts: { cloth?: boolean; normalScale?: number; envIntensity?: number; emissive?: number } = {}) {
-  const p = paletteTextures(team);
+export function paletteMaterial(outfit: number, opts: { cloth?: boolean; normalScale?: number; envIntensity?: number; emissive?: number } = {}) {
+  const p = paletteTextures(outfit);
   return new THREE.MeshStandardMaterial({
     color: 0xffffff, map: p.map, roughnessMap: p.orm, metalnessMap: p.orm, roughness: 1, metalness: 1,
     emissive: 0xffffff, emissiveMap: p.emi, emissiveIntensity: opts.emissive ?? 2.2,
