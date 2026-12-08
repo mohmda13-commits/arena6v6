@@ -8,9 +8,10 @@ export class Input {
   touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
   sens = 0.0022; touchSens = 1; invertY = false;
   // latched one-shot actions
-  jump = false; reload = false; crouch = false; pick = false; heal = -2; /* -2 none, -1 smart, 0..2 heal type */
-  swap = -1; /* -1 none, 0/1 slot, 2 toggle */ bag = false; map = false; spec = 0; /* -1 / +1 */ pause = false;
-  bagHeld = false;
+  jump = false; reload = false; crouch = false;
+  swap = -1; /* -1 none, 0/1 slot, 2 toggle */ pause = false;
+  /** scoreboard: shown while Tab is held */
+  boardHeld = false;
   private joyId = -1; private looks = new Map<number, { x: number; y: number }>(); private fireIds = new Set<number>(); private jx = 0; private jy = 0;
   private ac = new AbortController();
 
@@ -19,22 +20,17 @@ export class Input {
     addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       const c = e.code;
-      if (c === 'Tab') { e.preventDefault(); if (!e.repeat) this.bag = true; }
+      if (c === 'Tab') { e.preventDefault(); this.boardHeld = true; }
       if (c === 'Space') { e.preventDefault(); this.jump = true; }
       if (!e.repeat) {
         if (c === 'KeyR') this.reload = true;
         if (c === 'KeyC' || c === 'ControlLeft') { this.crouch = true; this.crouchHeld = true; }
         if (c === 'Digit1') this.swap = 0; if (c === 'Digit2') this.swap = 1; if (c === 'KeyQ') this.swap = 2;
-        if (c === 'KeyE' || c === 'KeyF') this.pick = true;
-        if (c === 'KeyH') this.heal = -1;
-        if (c === 'Digit4') this.heal = 0; if (c === 'Digit5') this.heal = 1; if (c === 'Digit6') this.heal = 2;
-        if (c === 'KeyM') this.map = true;
-        if (c === 'ArrowLeft') this.spec = -1; if (c === 'ArrowRight') this.spec = 1;
         if (c === 'KeyP') this.pause = true;
       }
       this.keys.add(c);
     }, o);
-    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'KeyC' || e.code === 'ControlLeft') this.crouchHeld = false; }, o);
+    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'Tab') this.boardHeld = false; if (e.code === 'KeyC' || e.code === 'ControlLeft') this.crouchHeld = false; }, o);
     addEventListener('blur', () => this.release(), o);
     addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas) return;
@@ -78,10 +74,6 @@ export class Input {
     btn('tads', () => { this.adsToggle = !this.adsToggle; });
     btn('tcrouch', () => (this.crouch = true));
     btn('treload', () => (this.reload = true));
-    btn('tpick', () => (this.pick = true));
-    btn('theal', () => (this.heal = -1));
-    btn('tbag', () => (this.bag = true));
-    btn('tmap', () => (this.map = true));
     addEventListener('touchstart', (e) => {
       for (const t of Array.from(e.changedTouches)) {
         if ((t.target as Element).closest?.('button,.ovl,.panel,a,input')) continue;
@@ -134,10 +126,10 @@ export class Input {
   }
   aiming() { return this.ads || this.adsToggle; }
   /** clear latched one-shot actions (e.g. after a phase change) */
-  clearActions() { this.jump = this.reload = this.crouch = this.pick = this.bag = this.map = this.pause = false; this.heal = -2; this.swap = -1; this.spec = 0; }
+  clearActions() { this.jump = this.reload = this.crouch = this.pause = false; this.swap = -1; }
   /** drop all held inputs (pause, death, blur) */
   release() {
-    this.fire = false; this.ads = false; this.fireIds.clear(); this.keys.clear(); this.crouchHeld = false; this.moveX = this.moveY = 0; this.joyId = -1;
+    this.fire = false; this.ads = false; this.boardHeld = false; this.fireIds.clear(); this.keys.clear(); this.crouchHeld = false; this.moveX = this.moveY = 0; this.joyId = -1;
     this.root.querySelectorAll('#tfire.on,#tfire2.on').forEach((e) => e.classList.remove('on'));
   }
   dispose() { this.ac.abort(); }

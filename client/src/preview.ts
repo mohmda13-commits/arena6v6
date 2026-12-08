@@ -1,4 +1,4 @@
-// Dev-only map viewer: /preview.html?map=sarab&q=high&cam=x,y,z,yaw,pitch&boxes=1
+// Dev-only map viewer: /preview.html?map=souq&q=high&cam=x,y,z,yaw,pitch&boxes=1
 // WASD/QE + mouse (click to lock), Shift = fast. Mirrors the game's renderer setup and LoadedMap calls.
 // Screenshot scripts: window.__ready once built; window.__preview.shot(x,y,z,yaw,pitch) renders synchronously and
 // returns renderer.info numbers; window.__preview.stats has the build time.

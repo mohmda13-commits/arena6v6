@@ -1,5 +1,5 @@
-// HUD layout on real device profiles (Playwright emulation, production bundle): lobby, in-match HUD, elimination,
-// results. Checks that key controls are inside the screen and do not overlap, and saves screenshots.
+// HUD layout on real device profiles (Playwright emulation, production bundle): lobby (two teams), in-match HUD,
+// scoreboard, death screen, results. Checks that key controls are inside the screen and do not overlap, and saves screenshots.
 // Run: npm run build && npx tsx tests/browser-layout.ts <outDir>
 import { spawn, execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -27,14 +27,14 @@ const PROFILES: { name: string; opts: any; portrait?: boolean; en?: boolean }[] 
   { name: 'en-pixel-7-landscape', opts: devices['Pixel 7 landscape'], en: true },
   { name: 'en-desktop-1366', opts: { viewport: { width: 1366, height: 768 } }, en: true },
 ];
-const KEY = ['mmwrap', 'zinfo', 'compass', 'tr', 'vit', 'wpn', 'heals', 'tfire', 'tfire2', 'tjump', 'treload', 'tcrouch', 'tads', 'tswap', 'theal', 'tlb', 'joy'];
+const KEY = ['mmwrap', 'score', 'tr', 'vit', 'wpn', 'tfire', 'tfire2', 'tjump', 'treload', 'tcrouch', 'tads', 'tswap', 'joy'];
 const EXTRA = 10; // separate test connections so the room is full (12): lobby list and results table at full size
 // (the 12th joins only after the lobby checks: a full room starts its countdown on its own)
 
 async function main() {
   const srv = spawn(process.execPath, ['--import', 'tsx', 'server/prod-node.ts'], { env: { ...process.env, ARENA_TEST: '1', PUBLIC_DIR: resolve(process.env.TEST_DIST || 'dist'), PORT: String(PORT), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let slog = ''; srv.stdout!.on('data', (d) => { slog += d; }); srv.stderr!.on('data', (d) => { slog += d; });
-  for (let i = 0; !slog.includes('LAST SURVIVOR server'); i++) { if (i > 80) throw new Error('server: ' + slog); await sleep(250); }
+  for (let i = 0; !slog.includes('ARENA 6v6 server'); i++) { if (i > 80) throw new Error('server: ' + slog); await sleep(250); }
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errors: string[] = [];
   try {
@@ -57,13 +57,13 @@ async function main() {
       await p.waitForTimeout(900); await p.screenshot({ path: `${OUT}/L-${P.name}-1-lobby.png` });
       const lob = await p.evaluate(() => {
         const card = document.querySelector('#lobby .lcard') as HTMLElement, r = card.getBoundingClientRect();
-        const list = (document.querySelector('#lobby .lpl') as HTMLElement).getBoundingClientRect();
+        const list = (document.querySelector('#lobby .lteams') as HTMLElement).getBoundingClientRect();
         const rowH = (document.querySelector('#lobby .lpl li') as HTMLElement).getBoundingClientRect().height;
         const onScreen = (sel: string) => { const e = document.querySelector(sel) as HTMLElement | null; if (!e) return false; const q = e.getBoundingClientRect(); return q.height > 8 && q.top >= Math.max(-1, r.top - 1) && q.bottom <= Math.min(innerHeight, r.bottom) + 1 && q.left >= Math.max(-1, r.left - 1) && q.right <= Math.min(innerWidth, r.right) + 1; };
         return { w: r.width, vw: innerWidth, listH: list.height, rowH, leave: onScreen('#lobby [data-act="leave"]'), status: onScreen('#lobby .wait, #lobby .cd, #lobby .btn-start'), invite: onScreen('#lobby [data-act="copy"]') };
       });
       ok(lob.w > 0 && lob.w <= lob.vw + 1, `${P.name}: lobby card fits the screen width (${Math.round(lob.w)}/${lob.vw})`);
-      ok(lob.listH >= Math.min(3 * lob.rowH, 80), `${P.name}: lobby player list visible with 11 of 12 players (${Math.round(lob.listH)} px, row ${Math.round(lob.rowH)} px)`);
+      ok(lob.listH >= Math.min(3 * lob.rowH, 80), `${P.name}: lobby team lists visible with 11 of 12 players (${Math.round(lob.listH)} px, row ${Math.round(lob.rowH)} px)`);
       ok(lob.leave && lob.status && lob.invite, `${P.name}: lobby Leave, status and Copy-link are on screen without scrolling (leave ${lob.leave}, status ${lob.status}, copy ${lob.invite})`);
       await addExtra(EXTRA - 1); // room now full (12): its countdown starts by itself; the host's start is a no-op or skips the wait
       host.send({ t: 'go' });
@@ -96,17 +96,26 @@ async function main() {
       }
       const hpText = await p.evaluate(() => { const e = document.querySelector('#vit .hp em') as HTMLElement; const r = e.getBoundingClientRect(), row = (document.querySelector('#vit .hp') as HTMLElement).getBoundingClientRect(); return { t: e.textContent, h: r.height, rowH: row.height }; });
       ok(hpText.t === '100' && hpText.h >= 10 && hpText.rowH >= hpText.h - 1, `${P.name}: health number readable, not clipped (${hpText.t}, ${Math.round(hpText.h)} px in a ${Math.round(hpText.rowH)} px row)`);
-      // elimination (page first: place 12) -> the other test connections drop out one by one -> the host wins -> results with 12 rows
+      // scoreboard (both teams, 12 rows) fits the screen
+      await p.evaluate(() => { (window as any).__app.boardToggle = true; });
+      await p.waitForTimeout(300); await p.screenshot({ path: `${OUT}/L-${P.name}-3-board.png` });
+      const bd = await p.evaluate(() => { const r = (document.querySelector('#board') as HTMLElement).getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom, vw: innerWidth, vh: innerHeight, rows: document.querySelectorAll('#board tr').length }; });
+      ok(bd.x >= -1 && bd.y >= -1 && bd.r <= bd.vw + 1 && bd.b <= bd.vh + 1 && bd.rows >= 12, `${P.name}: scoreboard fits the screen (${bd.rows} rows incl. headers)`);
+      await p.evaluate(() => { (window as any).__app.boardToggle = false; });
+      // death screen: killed -> respawn countdown + loadout picker at the bottom
       await p.evaluate(() => (window as any).__app.net.send({ t: 'dbg', c: 'kill' }));
-      await p.waitForFunction(() => ['dead', 'spec'].includes((window as any).__app?.debugState().view), null, { timeout: 10000 });
-      await p.waitForTimeout(700); await p.screenshot({ path: `${OUT}/L-${P.name}-3-eliminated.png` });
-      for (const c of extra) { c.send({ t: 'dbg', c: 'kill' }); await sleep(60); }
+      await p.waitForFunction(() => (window as any).__app?.debugState().view === 'dead', null, { timeout: 10000 });
+      await p.waitForTimeout(900); await p.screenshot({ path: `${OUT}/L-${P.name}-4-death.png` });
+      const dc = await p.evaluate(() => { const e = document.querySelector('#death .dcard') as HTMLElement | null; if (!e) return null; const r = e.getBoundingClientRect(); const cb = [...document.querySelectorAll('#death .cb')].map((b) => b.getBoundingClientRect()); return { x: r.left, y: r.top, r: r.right, b: r.bottom, vw: innerWidth, vh: innerHeight, cbs: cb.length, cbMin: Math.min(...cb.map((q) => q.height)) }; });
+      ok(!!dc && dc.x >= -1 && dc.y >= -1 && dc.r <= dc.vw + 1 && dc.b <= dc.vh + 1 && dc.cbs === 4 && dc.cbMin >= 28, `${P.name}: death card with 4 loadout buttons on screen (button height ${dc ? Math.round(dc.cbMin) : '-'} px)`);
+      await p.waitForFunction(() => (window as any).__app?.debugState().view === 'play', null, { timeout: 10000 });
+      host.send({ t: 'dbg', c: 'end' });
       await p.waitForFunction(() => (window as any).__app?.debugState().view === 'end', null, { timeout: 15000 });
-      await p.waitForTimeout(1600); await p.screenshot({ path: `${OUT}/L-${P.name}-4-results.png` });
+      await p.waitForTimeout(1600); await p.screenshot({ path: `${OUT}/L-${P.name}-5-results.png` });
       const res = await p.evaluate(() => {
         const b = document.querySelector('#endscr [data-act="again"]') as HTMLElement | null; if (!b) return null;
         const r = b.getBoundingClientRect(), t = (document.querySelector('#endscr .etable') as HTMLElement).getBoundingClientRect();
-        const rows = [...document.querySelectorAll('#endscr .etable tr')].slice(1).map((tr) => tr.getBoundingClientRect());
+        const rows = [...document.querySelectorAll('#endscr .etable tr')].filter((tr) => !tr.querySelector('th')).map((tr) => tr.getBoundingClientRect());
         const visible = rows.filter((q) => q.top >= t.top - 1 && q.bottom <= t.bottom + 1).length;
         const note = (document.querySelector('#endscr .enote') as HTMLElement).getBoundingClientRect(), btns = (document.querySelector('#endscr .ebtn') as HTMLElement).getBoundingClientRect();
         const noteClash = Math.min(note.bottom, btns.bottom) - Math.max(note.top, btns.top) > 2 && Math.min(note.right, btns.right) - Math.max(note.left, btns.left) > 2;

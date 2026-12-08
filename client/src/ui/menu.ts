@@ -1,18 +1,18 @@
-// Main menu DOM: home (play battle royale, private rooms, invites), play, arsenal, how to play, settings, profile.
+// Main menu DOM: home (play 6v6 team deathmatch, private rooms, invites), play, arsenal, how to play, settings, profile.
 // Every string goes through tr(); the whole menu re-renders when the language changes (Arabic RTL / English LTR).
 import { profile, levelInfo } from '../profile';
 import { music } from '../music';
 import { tr, isAr, setLang, onLang } from '../i18n';
-import { getMap } from '../../../shared/maps';
+import { getMap, DEFAULT_MAP } from '../../../shared/maps';
 import { WEAPONS, type WeaponDef } from '../../../shared/weapons';
-import { RARITY, AMMO, HEALS, ARMOR, BR, ZONE_PHASES, ZONE_FINAL_DPS } from '../../../shared/br';
+import { TDM, CLASSES } from '../../../shared/tdm';
 import { DEFAULT_SETTINGS, FPS_CAPS, type Settings, type Lang } from '../game-api';
 import { logoSvg, emblemSvg, mapArt, weaponIcon, icon } from './art';
 import { WeaponShowcase } from './showcase';
 
 export type Screen = 'home' | 'play' | 'arsenal' | 'howto' | 'settings' | 'profile';
 export interface MenuHooks {
-  /** PLAY BATTLE ROYALE: public matchmaking */
+  /** PLAY 6v6: public matchmaking */
   play(): void;
   /** host a new private room with this code */
   createRoom(code: string): void;
@@ -48,14 +48,14 @@ export function parseRoomInput(input: string) {
 type Sub = Exclude<Screen, 'home'>;
 const SUBS: Sub[] = ['play', 'arsenal', 'howto', 'settings', 'profile'];
 const TITLE: Record<Sub, [string, string, string]> = {
-  play: ['اللعب', 'Play', 'BATTLE ROYALE'],
-  arsenal: ['الأسلحة', 'Arsenal', 'WEAPONS · RARITY · GEAR'],
+  play: ['اللعب', 'Play', 'TEAM DEATHMATCH · 6v6'],
+  arsenal: ['الأسلحة', 'Arsenal', 'WEAPONS · LOADOUTS'],
   howto: ['طريقة اللعب', 'How to play', 'RULES · CONTROLS'],
   settings: ['الإعدادات', 'Settings', 'GRAPHICS · CONTROLS · AUDIO'],
   profile: ['الملف الشخصي', 'Profile', 'LEVEL · STATS'],
 };
 const NAV: { s: Sub; ic: string; t: [string, string]; d: [string, string] }[] = [
-  { s: 'arsenal', ic: 'rifle', t: ['الأسلحة', 'Arsenal'], d: ['الأسلحة ودرجات الندرة', 'Weapons & rarity tiers'] },
+  { s: 'arsenal', ic: 'rifle', t: ['الأسلحة', 'Arsenal'], d: ['الأسلحة والعتاد', 'Weapons & loadouts'] },
   { s: 'howto', ic: 'book', t: ['طريقة اللعب', 'How to play'], d: ['القواعد والتحكم', 'Rules & controls'] },
   { s: 'settings', ic: 'gear', t: ['الإعدادات', 'Settings'], d: ['الرسوميات والتحكم والصوت', 'Graphics, controls, audio'] },
   { s: 'profile', ic: 'user', t: ['الملف الشخصي', 'Profile'], d: ['المستوى والإحصائيات', 'Level & stats'] },
@@ -67,7 +67,10 @@ const W_INFO: Record<string, { cls: [string, string]; desc: [string, string] }> 
   shotgun: { cls: ['بندقية خرطوش', 'Shotgun'], desc: ['ثماني كريات في كل طلقة: مدمّرة في الممرات الضيقة.', 'Eight pellets per shot: devastating in tight corridors.'] },
   pistol: { cls: ['مسدس', 'Pistol'], desc: ['خفيف وسريع التبديل، مفيد في أول المباراة وعند الطوارئ.', 'Light and quick to swap: handy early on and in emergencies.'] },
 };
-const SARAB_EN = 'An abandoned desert town: a town hall, gas station, shops, a motel, warehouses, a farm and a dry riverbed under a bridge.';
+const MAP_EN: Record<string, string> = {
+  souq: 'A compact old market quarter: three lanes of covered alleys, a courtyard with a fountain, rooftops and a caravan yard. Built for fast 6v6 fights.',
+};
+const ACCENT = 0xffb02e;
 const QUALS: [Settings['quality'], string, string][] = [['auto', 'تلقائي', 'Auto'], ['low', 'منخفضة', 'Low'], ['medium', 'متوسطة', 'Medium'], ['high', 'عالية', 'High'], ['ultra', 'فائقة', 'Ultra']];
 type NumKey = 'fov' | 'sens' | 'touchSens' | 'adsSens' | 'volume' | 'music';
 type BoolKey = 'dynRes' | 'showFps' | 'invertY';
@@ -105,7 +108,6 @@ export class Menu {
   private invite: string | null;
   private privRoom = '';
   private wsel = 0;
-  private rsel = 0;
   private lastHover: Element | null = null;
   private toastT = 0;
   private busyT = 0;
@@ -204,7 +206,7 @@ export class Menu {
           <div class="pb" data-body="${s}"></div>
         </section>`).join('')}
       </main>
-      <footer class="foot"><span dir="ltr" class="ver">ARENA — LAST SURVIVOR · ${new Date().getFullYear()}</span><span class="keys"><kbd>Esc</kbd> ${tr('رجوع', 'Back')}</span></footer>`;
+      <footer class="foot"><span dir="ltr" class="ver">ARENA 6v6 · ${new Date().getFullYear()}</span><span class="keys"><kbd>Esc</kbd> ${tr('رجوع', 'Back')}</span></footer>`;
     this.busyEl.innerHTML = `
       <div class="mb-box" role="alertdialog" aria-modal="true" aria-labelledby="mb-t">
         <div class="mb-radar" aria-hidden="true"><i></i><i></i><i></i><span class="mb-sweep"></span><b></b></div>
@@ -274,12 +276,12 @@ export class Menu {
   }
 
   private mapCard(cls: string) {
-    const m = getMap('sarab'), size = m.half * 2;
+    const m = getMap(DEFAULT_MAP), size = m.half * 2;
     return `<div class="mapcard ${cls}">
       ${mapArt(m, 'mc-art')}
       <div class="mc-b"><small class="kick">${tr('الخريطة', 'THE MAP')}</small><h3>${esc(tr(m.nameAr, m.name))}</h3>
-        <p>${esc(tr(m.descAr, SARAB_EN))}</p>
-        <span class="mc-meta"><span>${icon('map')}${num(`${size}×${size} m`)}</span><span>${icon('users')}<span>${tr(`حتى ${num(BR.MAX_PLAYERS)} لاعباً`, `Up to ${num(BR.MAX_PLAYERS)} players`)}</span></span></span></div></div>`;
+        <p>${esc(tr(m.descAr, MAP_EN[m.id] ?? ''))}</p>
+        <span class="mc-meta"><span>${icon('map')}${num(`${size}×${size} m`)}</span><span>${icon('users')}<span>${tr(`${num('6')} ضد ${num('6')}`, `${num('6v6')}`)}</span></span></span></div></div>`;
   }
 
   // ------------------------------------------------------------------ home
@@ -288,13 +290,13 @@ export class Menu {
       <div class="home-main">
         ${this.inviteHtml()}
         <div class="hero">
-          <small class="kick">${tr(`باتل رويال فردي · حتى ${BR.MAX_PLAYERS} لاعباً حقيقياً`, `SOLO BATTLE ROYALE · UP TO ${BR.MAX_PLAYERS} REAL PLAYERS`)}</small>
-          <h1 class="hero-t">${tr('آخر من يبقى ينتصر', 'Last one standing wins')}</h1>
-          <p class="hero-d">${tr('بلا بوتات وبلا فرق: حياة واحدة، غنائم بدرجات ندرة، ومنطقة آمنة تضيق حتى يبقى ناجٍ واحد.', 'No bots, no teams: one life, loot in rarity tiers and a safe zone that closes in until one survivor is left.')}</p>
+          <small class="kick">${tr(`قتال فرق · ${TDM.TEAM_SIZE} ضد ${TDM.TEAM_SIZE} · لاعبون حقيقيون`, `TEAM DEATHMATCH · ${TDM.TEAM_SIZE}v${TDM.TEAM_SIZE} · REAL PLAYERS`)}</small>
+          <h1 class="hero-t">${tr(`أول فريق يصل ${TDM.SCORE_LIMIT} قتلة يفوز`, `First team to ${TDM.SCORE_LIMIT} kills wins`)}</h1>
+          <p class="hero-d">${tr('فريقان من ستة لاعبين على خريطة السوق القديم: عودة سريعة بعد الموت، عتاد تختاره بنفسك، رادار عند سلسلة قتلات، وعشر دقائق من القتال المتواصل.', 'Two teams of six in the Old Souq: quick respawns, a loadout you pick, a radar sweep for kill streaks and ten minutes of non-stop fighting.')}</p>
         </div>
         <div class="cta-wrap"><button class="play-cta" data-act="play">
           <span class="pc-ic" aria-hidden="true">${icon('target')}</span>
-          <span class="pc-t"><b>${tr('العب باتل رويال', 'PLAY BATTLE ROYALE')}</b><small>${tr(`مطابقة عامة · من ${num(BR.MIN_PLAYERS)} إلى ${num(BR.MAX_PLAYERS)} لاعباً`, `Public matchmaking · ${num(`${BR.MIN_PLAYERS}–${BR.MAX_PLAYERS}`)} players`)}</small></span>
+          <span class="pc-t"><b>${tr('العب 6 ضد 6', 'PLAY 6v6')}</b><small>${tr('مطابقة عامة · انضم حتى أثناء المباراة', 'Public matchmaking · join even mid-match')}</small></span>
           <span class="pc-go" aria-hidden="true">${icon('chev', 'ic dirn')}</span>
         </button></div>
         <div class="home-sec">
@@ -315,16 +317,16 @@ export class Menu {
       ${this.inviteHtml()}
       <div class="play-grid">
         <article class="pcard feat pc-pub">
-          <div class="pc-h"><span class="tag">${tr('عام', 'PUBLIC')}</span><h3>${tr('باتل رويال', 'Battle Royale')}</h3></div>
-          <p>${tr(`ادخل المطابقة العامة مع لاعبين حقيقيين. تبدأ المباراة تلقائياً عند وجود ${BR.MIN_PLAYERS} لاعبَين على الأقل، ويقصر الانتظار كلما امتلأت الغرفة.`, `Join public matchmaking with real players. The match starts automatically once at least ${BR.MIN_PLAYERS} players are in, and the wait gets shorter as the lobby fills up.`)}</p>
+          <div class="pc-h"><span class="tag">${tr('عام', 'PUBLIC')}</span><h3>${tr('قتال فرق 6 ضد 6', 'Team Deathmatch 6v6')}</h3></div>
+          <p>${tr(`ادخل المطابقة العامة مع لاعبين حقيقيين. تُوزَّع على الفريق الأقل عدداً، وتنضم فوراً إن كانت هناك مباراة جارية. تبدأ مباراة جديدة تلقائياً عند وجود ${TDM.MIN_PLAYERS} لاعبَين على الأقل.`, `Join public matchmaking with real players. You go to the smaller team and drop straight into a match in progress if there is one. A new match starts on its own once at least ${TDM.MIN_PLAYERS} players are in.`)}</p>
           <ul class="facts">
-            <li>${icon('users')}<span>${tr(`${num(`${BR.MIN_PLAYERS}–${BR.MAX_PLAYERS}`)} لاعباً`, `${num(`${BR.MIN_PLAYERS}–${BR.MAX_PLAYERS}`)} players`)}</span></li>
-            <li>${icon('heart')}<span>${tr('حياة واحدة', 'One life')}</span></li>
-            <li>${icon('zone')}<span>${tr('منطقة تضيق', 'Shrinking zone')}</span></li>
-            <li>${icon('gem')}<span>${tr('غنائم نادرة', 'Rare loot')}</span></li>
+            <li>${icon('users')}<span>${tr(`${num('6')} ضد ${num('6')}`, `${num('6v6')}`)}</span></li>
+            <li>${icon('heart')}<span>${tr('عودة بعد الموت', 'Respawns')}</span></li>
+            <li>${icon('target')}<span>${tr(`الهدف ${num(TDM.SCORE_LIMIT)} قتلة`, `First to ${num(TDM.SCORE_LIMIT)}`)}</span></li>
+            <li>${icon('clock')}<span>${tr(`${num(TDM.MATCH_MS / 60000)} دقائق`, `${num(TDM.MATCH_MS / 60000)} minutes`)}</span></li>
           </ul>
           ${this.mapCard('mc-play')}
-          <button class="btn cta wide big" data-act="play">${icon('target')}<span>${tr('العب باتل رويال', 'PLAY BATTLE ROYALE')}</span></button>
+          <button class="btn cta wide big" data-act="play">${icon('target')}<span>${tr('العب 6 ضد 6', 'PLAY 6v6')}</span></button>
         </article>
         <article class="pcard pc-priv">
           <div class="pc-h"><span class="tag alt">${tr('خاص', 'PRIVATE')}</span><h3>${tr('غرفة خاصة', 'Private room')}</h3></div>
@@ -332,7 +334,7 @@ export class Menu {
           <ol class="steps">
             <li><span class="st-n">${num(1)}</span>${icon('users')}<span>${tr('أنشئ غرفة واحصل على رمز', 'Create a room and get a code')}</span></li>
             <li><span class="st-n">${num(2)}</span>${icon('share')}<span>${tr('أرسل الرابط لأصدقائك', 'Send the link to your friends')}</span></li>
-            <li><span class="st-n">${num(3)}</span>${icon('crown')}<span>${tr(`ابدأ عند وجود ${num(BR.MIN_PLAYERS)} لاعبَين أو أكثر`, `Start once ${num(BR.MIN_PLAYERS)} or more are in`)}</span></li>
+            <li><span class="st-n">${num(3)}</span>${icon('crown')}<span>${tr(`ابدأ عند وجود ${num(TDM.MIN_PLAYERS)} لاعبَين أو أكثر`, `Start once ${num(TDM.MIN_PLAYERS)} or more are in`)}</span></li>
           </ol>
           <div class="priv-body">${this.htmlPrivate()}</div>
         </article>
@@ -342,7 +344,7 @@ export class Menu {
           <label class="lbl" for="join-in">${tr('الرمز أو الرابط', 'Code or link')}</label>
           <input id="join-in" class="codein" dir="ltr" maxlength="300" placeholder="abc123" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" value="${esc(inv ?? '')}"/>
           <button class="btn wide" data-act="join">${icon('enter', 'ic dirn')}<span>${tr('انضمام', 'Join')}</span></button>
-          <p class="note">${icon('lock')}<span>${tr('لا يمكن الانضمام إلى مباراة بعد بدئها.', 'You can’t join a match after it has started.')}</span></p>
+          <p class="note">${icon('users')}<span>${tr('يمكنك الانضمام أثناء المباراة إن كان هناك مكان في أحد الفريقين.', 'You can join mid-match while a team has a free slot.')}</span></p>
         </article>
       </div>`;
   }
@@ -371,31 +373,25 @@ export class Menu {
         <div class="ars-side"></div>
       </div>
       <section class="blk">
-        <h3 class="blk-h">${icon('gem')}<span>${tr('درجات الندرة', 'Rarity tiers')}</span><small dir="ltr">RARITY</small></h3>
-        <p class="blk-p">${tr('لون الغنيمة على الأرض يكشف ندرتها. كلما كان السلاح أندر زاد ضرره. اختر درجة لترى أثرها على الضرر.', 'The colour of loot on the ground shows its rarity, and rarer weapons deal more damage. Pick a tier to see its effect on damage.')}</p>
-        <div class="rars" role="radiogroup" aria-label="${tr('درجات الندرة', 'Rarity tiers')}"></div>
-      </section>
-      <section class="blk">
-        <h3 class="blk-h">${icon('shield')}<span>${tr('العتاد', 'Gear')}</span><small dir="ltr">ARMOR · HEALS</small></h3>
+        <h3 class="blk-h">${icon('rifle')}<span>${tr('العتاد', 'Loadouts')}</span><small dir="ltr">LOADOUTS</small></h3>
+        <p class="blk-p">${tr('اختر عتادك في غرفة الانتظار أو أثناء انتظار العودة بعد الموت. كل عتاد يأتي مع مسدس احتياطي، وتمتلئ الذخيرة عند كل عودة.', 'Pick a loadout in the lobby or while you wait to respawn. Every loadout comes with a sidearm pistol, and ammo is refilled on every respawn.')}</p>
         <div class="gear">
-          ${ARMOR.slice(1).map((a) => `<div class="gi" style="--rc:${RARITY[a.rarity].color}">${icon('shield')}<span><b>${tr(a.ar, a.en)}</b><small>${tr(`يمتص حتى ${num(a.cap)} ضرر`, `Absorbs up to ${num(a.cap)} damage`)}</small></span></div>`).join('')}
-          ${HEALS.map((h) => `<div class="gi" style="--rc:${RARITY[h.rarity].color}">${icon(h.ap ? 'shield' : 'medkit')}<span><b>${tr(h.ar, h.en)}</b><small>${h.ap ? tr(`+${num(h.ap)} درع`, `+${num(h.ap)} armour`) : h.cap >= 100 && h.hp >= 100 ? tr('صحة كاملة', 'Full health') : tr(`+${num(h.hp)} صحة حتى ${num(h.cap)}`, `+${num(h.hp)} health up to ${num(h.cap)}`)} · ${tr(`${num((h.ms / 1000).toFixed(1))} ث`, `${num((h.ms / 1000).toFixed(1))} s`)}</small></span></div>`).join('')}
+          ${CLASSES.map((c) => `<div class="gi" style="--rc:#ffb02e">${weaponIcon(WEAPONS[c.w].id)}<span><b>${tr(c.ar, c.en)}</b><small><bdi dir="ltr">${esc(WEAPONS[c.w].name)}</bdi> · ${tr(c.descAr, c.descEn)}</small></span></div>`).join('')}
         </div>
-        <p class="blk-p">${tr('الدرع يمتص الضرر قبل الصحة، والعلاج يستغرق ثوانيَ تكون فيها مكشوفاً.', 'Armour soaks up damage before health, and healing takes a few seconds in which you are exposed.')}</p>
       </section>`;
     // no WebGL context while the menu is hidden (e.g. a language change in-game); show() re-renders the screen
     if (this.visible) try {
       this.showcase = new WeaponShowcase(b.querySelector('.ars-cv')!, profile.settings.quality, this.reduced);
-      this.showcase.show(this.wsel); this.showcase.setAccent(RARITY[this.rsel].hex);
+      this.showcase.show(this.wsel); this.showcase.setAccent(ACCENT);
     } catch (e) { console.warn('weapon showcase unavailable', e); this.showcase = null; b.querySelector('.ars-view')?.classList.add('nogl'); }
     this.updateArsenal();
   }
 
   private updateArsenal() {
-    const b = this.body('arsenal'), w = WEAPONS[this.wsel], r = RARITY[this.rsel], info = W_INFO[w.id] ?? W_INFO.ar;
-    const ammo = AMMO[w.ammo];
+    const b = this.body('arsenal'), w = WEAPONS[this.wsel], info = W_INFO[w.id] ?? W_INFO.ar, r = { color: '#ffb02e', mul: 1 };
+    const cl = CLASSES.find((c) => c.w === this.wsel);
     const cap = b.querySelector<HTMLElement>('.ars-cap');
-    if (cap) cap.innerHTML = `<small>${tr(...info.cls)}</small><b dir="ltr">${esc(w.name)}</b><span class="rtag" style="--rc:${r.color}">${tr(r.ar, r.en)}</span>`;
+    if (cap) cap.innerHTML = `<small>${tr(...info.cls)}</small><b dir="ltr">${esc(w.name)}</b>${cl ? `<span class="rtag" style="--rc:${r.color}">${tr(cl.ar, cl.en)}</span>` : `<span class="rtag" style="--rc:#c4c9d1">${tr('سلاح احتياطي', 'Sidearm')}</span>`}`;
     const view = b.querySelector<HTMLElement>('.ars-view'); view?.style.setProperty('--rc', r.color);
     const side = b.querySelector<HTMLElement>('.ars-side');
     if (side) side.innerHTML = `
@@ -403,12 +399,10 @@ export class Menu {
       <p class="wdesc">${tr(...info.desc)}</p>
       <div class="stats">${weaponStats(w, r.mul).map((s, i) => `<div class="st"><span>${s.k}</span><span class="sbar"><i style="transform:scaleX(${s.v.toFixed(3)})${i === 0 ? `;background:${r.color}` : ''}"></i></span><bdi class="num">${s.txt}</bdi></div>`).join('')}</div>
       <div class="wchips">
-        <span style="--ac:${ammo.color}"><i class="dot" aria-hidden="true"></i>${tr(ammo.ar, ammo.en)}</span>
+        <span>${icon('bag')}<span>${tr(`المخزن ${num(w.mag)}`, `Magazine ${num(w.mag)}`)}</span></span>
         <span>${icon('reload')}<span>${tr(`تعبئة ${num((w.reloadMs / 1000).toFixed(1))} ث`, `Reload ${num((w.reloadMs / 1000).toFixed(1))} s`)}</span></span>
         <span>${icon('target')}<span>${tr(`الرأس ${num('×' + w.headMul)}`, `Headshot ${num('×' + w.headMul)}`)}</span></span>
       </div>`;
-    const rars = b.querySelector<HTMLElement>('.rars');
-    if (rars) rars.innerHTML = RARITY.map((x, i) => `<button class="rbtn${i === this.rsel ? ' sel' : ''}" role="radio" aria-checked="${i === this.rsel}" data-act="rarity:${i}" style="--rc:${x.color}"><i class="gem" aria-hidden="true"></i><b>${tr(x.ar, x.en)}</b><small>${x.mul > 1 ? tr(`ضرر ${num('+' + Math.round((x.mul - 1) * 100) + '%')}`, `${num('+' + Math.round((x.mul - 1) * 100) + '%')} damage`) : tr('الضرر الأساسي', 'Base damage')}</small></button>`).join('');
   }
 
   private disposeShowcase() { this.showcase?.dispose(); this.showcase = null; }
@@ -416,21 +410,20 @@ export class Menu {
   // ------------------------------------------------------------------ how to play
   private htmlHowto() {
     const flow: [string, string, string, string, string][] = [
-      ['users', 'الانتظار', 'Lobby', `من ${BR.MIN_PLAYERS} إلى ${BR.MAX_PLAYERS} لاعباً. العامة تبدأ تلقائياً، والخاصة يبدؤها المضيف.`, `${BR.MIN_PLAYERS}–${BR.MAX_PLAYERS} players. Public matches start on their own; in a private room the host starts.`],
-      ['pin', 'الانطلاق', 'Drop in', 'يبدأ كل لاعب من نقطة مختلفة في البلدة.', 'Everyone starts at a different spot in town.'],
-      ['gem', 'اجمع واصمد', 'Loot & survive', 'اجمع الأسلحة والدروع والعلاج وابقَ داخل المنطقة.', 'Grab weapons, armour and heals, and stay inside the zone.'],
-      ['crown', 'كن الأخير', 'Be the last', 'آخر لاعب على قيد الحياة يفوز بالمباراة.', 'The last player alive wins the match.'],
+      ['users', 'الفرق', 'Teams', `فريقان حتى ${TDM.TEAM_SIZE} لاعبين لكل منهما. تُوزَّع على الفريق الأقل عدداً، ويمكنك التبديل في الانتظار.`, `Two teams of up to ${TDM.TEAM_SIZE}. You join the smaller team and can switch in the lobby.`],
+      ['rifle', 'اختر عتادك', 'Pick a loadout', 'هجوم أو اقتحام أو قنّاص أو مداهمة، مع مسدس احتياطي.', 'Assault, Rusher, Sniper or Breacher, plus a sidearm.'],
+      ['target', 'قاتل وعُد', 'Fight & respawn', `بعد الموت تعود خلال ${TDM.RESPAWN_MS / 1000} ثوانٍ في مكان آمن بعيداً عن الأعداء.`, `After a death you respawn in ${TDM.RESPAWN_MS / 1000} s at a safe spot away from enemies.`],
+      ['crown', 'اربح للفريق', 'Win as a team', `أول فريق يصل ${TDM.SCORE_LIMIT} قتلة يفوز، أو الأعلى عند نهاية ${TDM.MATCH_MS / 60000} دقائق.`, `First team to ${TDM.SCORE_LIMIT} kills wins, or the leader after ${TDM.MATCH_MS / 60000} minutes.`],
     ];
-    const rarityDots = `<span class="rdots">${RARITY.map((r) => `<i style="--rc:${r.color}" title="${tr(r.ar, r.en)}"></i>`).join('')}</span>`;
     const rules: [string, string, string, string, string, string?][] = [
-      ['heart', 'حياة واحدة', 'One life', 'لا يوجد إحياء. إذا أُقصيت تنتهي مباراتك.', 'There is no respawn. Once you’re eliminated, your match is over.'],
-      ['crown', 'آخر من يبقى ينتصر', 'Last one standing wins', `حتى ${BR.MAX_PLAYERS} لاعباً حقيقياً، بلا فرق وبلا بوتات: الكل ضد الكل.`, `Up to ${BR.MAX_PLAYERS} real players, no teams and no bots: everyone for themselves.`],
-      ['zone', 'المنطقة الآمنة تضيق', 'The safe zone shrinks', `تضيق على ${ZONE_PHASES.length} مراحل. خارجها تخسر صحتك باستمرار، من ${ZONE_PHASES[0][3]} إلى ${ZONE_FINAL_DPS} نقطة في الثانية.`, `It closes in ${ZONE_PHASES.length} phases. Outside it you keep losing health, from ${ZONE_PHASES[0][3]} up to ${ZONE_FINAL_DPS} points per second.`],
-      ['gem', 'ألوان الندرة', 'Rarity colours', 'لون الغنيمة يدل على ندرتها، من العادي إلى الأسطوري. السلاح الأندر أقوى.', 'Loot colour shows its rarity, from Common to Legendary. Rarer weapons hit harder.', rarityDots],
-      ['shield', 'الدرع يحميك', 'Armour protects you', 'الدرع يمتص الضرر قبل الصحة، وصفائح الدرع تعيد ملأه.', 'Armour soaks up damage before your health does; armour plates refill it.'],
-      ['clock', 'العلاج يستغرق وقتاً', 'Healing takes time', 'الضمادة والإسعاف والصفيحة تحتاج ثوانيَ. احتمِ قبل أن تعالج نفسك.', 'Bandages, med kits and plates take seconds to use. Get to cover first.'],
-      ['lock', 'لا انضمام بعد البدء', 'No joining mid-match', 'عند انطلاق المباراة تُغلق الغرفة. انضم أثناء الانتظار.', 'Once the match starts the room is locked. Join while it’s in the lobby.'],
-      ['wifi', 'انقطاع الاتصال', 'Lost connection', `لديك ${Math.round(BR.RECONNECT_MS / 1000)} ثانية لتعود إلى المباراة، وإلا تُقصى.`, `You have ${Math.round(BR.RECONNECT_MS / 1000)} seconds to reconnect, or you’re eliminated.`],
+      ['users', 'الألوان', 'Colours', 'فريقك يظهر دائماً بالأزرق مع أسمائهم فوق رؤوسهم، والعدو بالأحمر.', 'Your team is always blue with names over their heads; enemies are red.'],
+      ['shield', 'لا نيران صديقة', 'No friendly fire', 'رصاصك يمر عبر زملائك ولا يؤذيهم.', 'Your bullets pass through teammates without hurting them.'],
+      ['heart', 'استعادة الصحة', 'Health regenerates', `ابتعد عن النيران ${(TDM.REGEN_DELAY_MS / 1000).toFixed(1)} ث لتبدأ صحتك بالامتلاء تلقائياً.`, `Stay out of fire for ${(TDM.REGEN_DELAY_MS / 1000).toFixed(1)} s and your health refills on its own.`],
+      ['clock', 'حماية الظهور', 'Spawn protection', `لا تتلقى ضرراً ${TDM.PROTECT_MS / 1000} ث بعد الظهور، وتنتهي الحماية إذا أطلقت النار.`, `You take no damage for ${TDM.PROTECT_MS / 1000} s after spawning; it ends early if you fire.`],
+      ['target', 'النقاط', 'Points', `قتلة ${TDM.PTS_KILL} (+${TDM.PTS_HEAD} للرأس)، مساعدة ${TDM.PTS_ASSIST}. المساعدة لمن ألحق ضرراً بالعدو قبل موته.`, `Kill ${TDM.PTS_KILL} (+${TDM.PTS_HEAD} headshot), assist ${TDM.PTS_ASSIST}. An assist goes to whoever damaged the enemy before the kill.`],
+      ['map', 'الخريطة المصغّرة', 'Minimap', 'تُظهر زملاءك دائماً، والعدو لحظة يطلق النار.', 'It always shows your teammates, and enemies the moment they fire.'],
+      ['zone', 'الرادار', 'Radar sweep', `${TDM.RADAR_STREAK} قتلات متتالية دون موت تكشف كل الأعداء لفريقك ${TDM.RADAR_MS / 1000} ثانية.`, `${TDM.RADAR_STREAK} kills in a row without dying reveal every enemy to your team for ${TDM.RADAR_MS / 1000} s.`],
+      ['wifi', 'انقطاع الاتصال', 'Lost connection', `مكانك ونقاطك محفوظة ${Math.round(TDM.RECONNECT_MS / 1000)} ثانية لتعود إلى المباراة.`, `Your slot and score are kept for ${Math.round(TDM.RECONNECT_MS / 1000)} seconds so you can reconnect.`],
     ];
     const k = (s: string) => `<kbd>${s}</kbd>`, kw = (s: string) => `<kbd class="kw">${s}</kbd>`;
     const keys: [string, string, string][] = [
@@ -443,16 +436,12 @@ export class Menu {
       [k('C'), 'انحناء / انزلاق أثناء الركض', 'Crouch / slide while sprinting'],
       [k('R'), 'إعادة التعبئة', 'Reload'],
       [k('1') + k('2') + k('Q'), 'تبديل السلاح', 'Switch weapon'],
-      [k('E'), 'التقاط', 'Pick up'],
-      [k('H'), 'علاج', 'Heal'],
-      [k('4') + k('5') + k('6'), 'ضمادة · إسعاف · صفيحة', 'Bandage · med kit · plate'],
-      [k('Tab'), 'الحقيبة', 'Bag'],
-      [k('M'), 'الخريطة', 'Map'],
+      [k('Tab'), 'جدول اللاعبين (اضغط مطولاً)', 'Scoreboard (hold)'],
       [k('Esc'), 'إيقاف مؤقت', 'Pause'],
     ];
     const touchBtns: [string, string, string][] = [
       ['target', 'إطلاق', 'Fire'], ['search', 'تصويب', 'Aim'], ['jump', 'قفز', 'Jump'], ['crouch', 'انحناء', 'Crouch'], ['reload', 'تعبئة', 'Reload'],
-      ['hand', 'التقاط', 'Pick up'], ['medkit', 'علاج', 'Heal'], ['bag', 'الحقيبة', 'Bag'], ['map', 'الخريطة', 'Map'],
+      ['rifle', 'تبديل السلاح', 'Switch weapon'], ['users', 'جدول اللاعبين', 'Scoreboard'],
     ];
     const kb = `<div class="ctrl">
       <h4>${icon('keyboard')}<span>${tr('لوحة المفاتيح والفأرة', 'Keyboard & mouse')}</span></h4>
@@ -525,13 +514,15 @@ export class Menu {
       [tr('المباريات', 'Matches'), num(st.matches), ''],
       [tr('الانتصارات', 'Wins'), num(st.wins), '', 'g'],
       [tr('نسبة الفوز', 'Win rate'), has ? num(Math.round(profile.winRate * 100) + '%') : '—', ''],
-      [tr('ضمن أفضل 3', 'Top 3'), num(st.top3), '', 'a'],
-      [tr('الإقصاءات', 'Kills'), num(st.kills), ''],
-      [tr('متوسط الإقصاءات', 'Avg kills'), has ? num(profile.avgKills.toFixed(1)) : '—', ''],
+      [tr('أفضل لاعب', 'MVP'), num(st.mvps), '', 'a'],
+      [tr('القتلات', 'Kills'), num(st.kills), ''],
+      [tr('الوفيات', 'Deaths'), num(st.deaths), ''],
+      [tr('نسبة ق/م', 'K/D'), has ? num(profile.kd.toFixed(2)) : '—', ''],
+      [tr('المساعدات', 'Assists'), num(st.assists), ''],
       [tr('الضرر الكلي', 'Total damage'), num(st.damage.toLocaleString('en-US')), ''],
-      [tr('أفضل مركز', 'Best placement'), st.bestPlace ? num('#' + st.bestPlace) : '—', '', st.bestPlace === 1 ? 'a' : ''],
-      [tr('أكثر إقصاءات في مباراة', 'Most kills in a match'), num(st.mostKills), ''],
-      [tr('وقت البقاء الكلي', 'Time survived'), has ? fmtDur(st.survivedMs) : '—', ''],
+      [tr('أكثر قتلات في مباراة', 'Most kills in a match'), num(st.mostKills), ''],
+      [tr('أعلى نقاط', 'Best score'), num(st.bestScore), '', 'a'],
+      [tr('وقت اللعب', 'Time played'), has ? fmtDur(st.playedMs) : '—', ''],
     ];
     return `<div class="prof">
       <div class="prof-card">
@@ -652,7 +643,7 @@ export class Menu {
     const room = this.privRoom, url = inviteUrl(room);
     if (typeof navigator.share !== 'function') { void this.copy(url, tr('تم نسخ رابط الدعوة ✓', 'Invite link copied ✓')); return; }
     try {
-      await navigator.share({ title: 'ARENA — LAST SURVIVOR', text: tr(`انضم إلى غرفتي الخاصة في ARENA — LAST SURVIVOR · الرمز ${room}`, `Join my private ARENA — LAST SURVIVOR room · code ${room}`), url });
+      await navigator.share({ title: 'ARENA 6v6', text: tr(`انضم إلى غرفتي الخاصة في ARENA 6v6 · الرمز ${room}`, `Join my private ARENA 6v6 room · code ${room}`), url });
     } catch (e) { if ((e as { name?: string })?.name !== 'AbortError') void this.copy(url, tr('تم نسخ رابط الدعوة ✓', 'Invite link copied ✓')); }
   }
 
@@ -686,10 +677,6 @@ export class Menu {
       case 'weapon': {
         const w = Number(arg); if (w === this.wsel || !WEAPONS[w]) break;
         music.click(); this.wsel = w; this.showcase?.show(w); this.updateArsenal(); break;
-      }
-      case 'rarity': {
-        const r = Number(arg); if (r === this.rsel || !RARITY[r]) break;
-        music.tickUi(); this.rsel = r; this.showcase?.setAccent(RARITY[r].hex); this.updateArsenal(); break;
       }
       case 'q': music.click(); this.selectIn(b); this.setSettings({ quality: arg as Settings['quality'] }); break;
       case 'fps': music.click(); this.selectIn(b); this.setSettings({ fpsCap: Number(arg) }); break;

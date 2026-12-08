@@ -53,7 +53,7 @@ const ENTRIES: Entry[] = [
   [0xd8d8d0, 0xd8d8d0, 0.6, 0.0], // white marking
 ];
 
-/** Survivor outfits (battle royale: no teams). Per outfit: palette slot -> colour. Muted, readable, never neon. */
+/** Player outfits (team colours are picked by relation). Per outfit: palette slot -> colour. Muted, readable, never neon. */
 const OUTFIT: Partial<Record<number, number>>[] = [
   { [PAL.accent]: 0xd08a2a, [PAL.glow]: 0xffb070, [PAL.sleeve]: 0x6e6450, [PAL.sleeveDark]: 0x5a523f, [PAL.pants]: 0x5a5040, [PAL.vest]: 0x8a7552, [PAL.helmet]: 0x9c8a64, [PAL.pack]: 0x6a5e46 }, // desert
   { [PAL.accent]: 0x5fb0ff, [PAL.glow]: 0x8fdcff, [PAL.sleeve]: 0x3d4249, [PAL.sleeveDark]: 0x30353b, [PAL.pants]: 0x30343a, [PAL.vest]: 0x4a4f57, [PAL.helmet]: 0x5a6068, [PAL.pack]: 0x3a3e44 }, // urban

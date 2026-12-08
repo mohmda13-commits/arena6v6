@@ -8,7 +8,7 @@ import { Acc, at, mixc, mulc, rgb, type FO, type RGB, type V3 } from './geo';
 import { L, MISC, miscUV } from './tex';
 import { INT_K } from './build-boxes';
 
-const WALLS = new Set(['plaster', 'iwall', 'iwall2', 'metal', 'wood', 'trim']);
+const WALLS = new Set(['plaster', 'iwall', 'iwall2', 'metal', 'wood', 'trim', 'stone']);
 const DOOR_COLS = [0xffffff, 0xa8c0a8, 0xa0b4cc, 0xc89a78, 0xd8cfa8, 0x9a8a7a];
 
 export interface OpFrame {
@@ -133,8 +133,8 @@ function doorOp(c: BuildCtx, f: OpFrame, A: Acc, D: Acc, seed: number) {
   const { w, h, t } = f, hw = w / 2, tf = t / 2, metal = f.wall?.mat === 'metal';
   const roof = !!c.probe.roofAbove(f.x - f.ex * (tf + 0.3), f.y0 + 0.5, f.z - f.ez * (tf + 0.3));
   const trim = trimFO(f), inner = innerFO(f, roof || !f.ext);
-  const cw = metal ? 0.06 : 0.08;
-  for (const side of [1, -1]) {
+  const cw = metal ? 0.06 : 0.08, stone = f.wall?.mat === 'stone';
+  for (const side of stone ? [] : [1, -1]) {
     const fo = side > 0 && f.ext ? trim : inner, z0 = side > 0 ? tf : -tf - 0.025, z1 = side > 0 ? tf + 0.025 : -tf;
     const back = side > 0 ? { nz: null } : { pz: null };
     A.box(-hw - cw, 0, z0, -hw, h + 0.005, z1, { all: fo, ...back, ny: null });
@@ -142,7 +142,7 @@ function doorOp(c: BuildCtx, f: OpFrame, A: Acc, D: Acc, seed: number) {
     A.box(-hw - cw, h, z0, hw + cw, h + cw + 0.02, z1, { all: fo, ...back });
   }
   // lining in the reveal and threshold
-  const lin: FO = metal ? { l: L.steel, c: rgb(0x6a7074, 0.9), s: 1 } : { l: L.woodfloor, c: rgb(0x8a6a4a, INT_K), s: 1, rot: true };
+  const lin: FO = metal ? { l: L.steel, c: rgb(0x6a7074, 0.9), s: 1 } : stone ? { ...trim, c: mulc(trim.c, 0.92) } : { l: L.woodfloor, c: rgb(0x8a6a4a, INT_K), s: 1, rot: true };
   A.box(-hw, 0, -tf, -hw + 0.03, h, tf, { all: lin, nx: null }); A.box(hw - 0.03, 0, -tf, hw, h, tf, { all: lin, px: null });
   A.box(-hw + 0.03, h - 0.03, -tf, hw - 0.03, h, tf, { all: lin, py: null });
   D.box(-hw, 0, -tf - 0.02, hw, 0.014, tf + 0.02, { l: metal ? L.steel : L.stone, c: rgb(metal ? 0x5a6064 : 0xb8b0a0, roof ? INT_K : 1), s: 1 });

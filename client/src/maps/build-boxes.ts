@@ -7,6 +7,7 @@ import { type BuildCtx, H, yawOf, type Rect } from './ctx';
 import { Acc, at, mixc, mulc, rgb, type FaceKey, type FO, type RGB } from './geo';
 import { L, MISC, S, miscUV, DEC, decUV } from './tex';
 import { decalQuadH, decalQuadV } from './decals';
+import { drawFountain } from './market';
 
 export const INT_K = 0.8; // interior surfaces get less sky light
 const PAINTS = [0xeadfc6, 0xd9e2d2, 0xd5dfe6, 0xecd5c2, 0xdfd9ce, 0xe8dcb4, 0xcbdcd5, 0xe3cfd0];
@@ -19,6 +20,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export function interior(roof: Box | null, y: number, mat = 'plaster'): FO & { ceil: RGB } {
   if (mat === 'metal') return { l: L.corrugated, c: rgb(0xb9bcbc, INT_K), s: S[L.corrugated], ceil: rgb(0xb4b7b7, 0.85) };
   if (mat === 'wood') return { l: L.planks, c: rgb(0xb59775, INT_K), s: S[L.planks], ceil: rgb(0xa88e70, 0.9) };
+  if (mat === 'stone') return { l: L.stone, c: rgb(0xeee4d2, INT_K * 1.1), s: S[L.stone], ceil: rgb(0xeae2d4, 0.95) };
   if (!roof) return { l: L.paint, c: rgb(0xdfd9ce, INT_K), s: S[L.paint], ceil: rgb(0xeeeae2, 0.98) };
   const fl = y > 3 ? 1 : 0, hx = roof.min[0], hz = roof.min[2];
   const col = PAINTS[Math.floor(H(hx, hz, 17 + fl) * PAINTS.length)];
@@ -32,6 +34,7 @@ function exterior(c: BuildCtx, b: Box, ground: boolean): FO {
   const col = b.color ?? 0xd8d2c4;
   if (b.mat === 'metal') return { l: L.corrugated, c: rgb(col, 1.08), s: S[L.corrugated], ao: ground ? 1.2 : 0, aoK: 0.6 };
   if (b.mat === 'wood') return { l: L.planks, c: rgb(col, 1.15), s: S[L.planks], ao: ground ? 0.9 : 0, aoK: 0.55 };
+  if (b.mat === 'stone') return { l: L.stone, c: rgb(col, 1.12), s: S[L.stone], ao: ground ? 1.1 : 0, aoK: 0.6 };
   // per building plaster variant (by colour + rough location)
   const v = H(Math.round(b.min[0] / 24), Math.round(b.min[2] / 24), col & 255) < 0.45 ? L.plaster2 : L.plaster;
   return { l: v, c: rgb(col), s: S[v], ao: ground ? 0.9 : 0, aoK: 0.52 };
@@ -87,7 +90,7 @@ function drawWall(c: BuildCtx, b: Box, A: Acc) {
 
 /** fill the small notch where two perpendicular wall boxes meet at a building corner */
 export function cornerFills(boxes: readonly Box[]): Box[] {
-  const walls = boxes.filter((b) => (b.mat === 'plaster' || b.mat === 'metal' || b.mat === 'wood') && Math.min(b.max[0] - b.min[0], b.max[2] - b.min[2]) < 0.4);
+  const walls = boxes.filter((b) => (b.mat === 'plaster' || b.mat === 'metal' || b.mat === 'wood' || b.mat === 'stone') && Math.min(b.max[0] - b.min[0], b.max[2] - b.min[2]) < 0.6);
   const xs = walls.filter((b) => b.max[0] - b.min[0] > b.max[2] - b.min[2]), zs = walls.filter((b) => b.max[0] - b.min[0] <= b.max[2] - b.min[2]);
   const out: Box[] = [], E = 0.02;
   for (const a of xs) for (const b of zs) {
@@ -99,7 +102,7 @@ export function cornerFills(boxes: readonly Box[]): Box[] {
         // notch: x between a's end and b's outer face, z between a's outer face and b's end
         const nx0 = ax === a.min[0] ? b.min[0] : ax, nx1 = ax === a.min[0] ? ax : b.max[0];
         const nz0 = bz === b.min[2] ? a.min[2] : bz, nz1 = bz === b.min[2] ? bz : a.max[2];
-        if (nx1 - nx0 > 0.01 && nz1 - nz0 > 0.01 && nx1 - nx0 < 0.4 && nz1 - nz0 < 0.4) out.push({ min: [nx0, y0, nz0], max: [nx1, y1, nz1], mat: a.mat, color: a.color });
+        if (nx1 - nx0 > 0.01 && nz1 - nz0 > 0.01 && nx1 - nx0 < 0.6 && nz1 - nz0 < 0.6) out.push({ min: [nx0, y0, nz0], max: [nx1, y1, nz1], mat: a.mat, color: a.color });
       }
     }
   }
@@ -245,7 +248,7 @@ function drawStep(c: BuildCtx, b: Box, A: Acc) {
 /** side of the box closest to a wall: returns outward dir of the back [dx, dz] */
 function backDir(c: BuildCtx, b: Box): [number, number] {
   const [x0, y0, z0] = b.min, [x1, , z1] = b.max, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, y = y0 + 0.6, k = 0.25;
-  const wall = (o: Box) => o.mat === 'plaster' || o.mat === 'iwall' || o.mat === 'metal' || o.mat === 'wood' || o.mat === 'iwall2';
+  const wall = (o: Box) => o.mat === 'plaster' || o.mat === 'iwall' || o.mat === 'metal' || o.mat === 'wood' || o.mat === 'iwall2' || o.mat === 'stone';
   const cand: [number, number, number, number][] = [[1, 0, x1 + k, cz], [-1, 0, x0 - k, cz], [0, 1, cx, z1 + k], [0, -1, cx, z0 - k]];
   const longX = x1 - x0 >= z1 - z0;
   cand.sort((p, q) => (longX ? Math.abs(q[1]) - Math.abs(p[1]) : Math.abs(q[0]) - Math.abs(p[0]))); // prefer long sides
@@ -688,7 +691,8 @@ export function drawBoxes(c: BuildCtx) {
     if (b.custom) return;
     const cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2, A = c.main.at(cx, cz);
     switch (b.mat) {
-      case 'plaster': case 'iwall': case 'iwall2': case 'metal': case 'wood': drawWall(c, b, A); break;
+      case 'plaster': case 'iwall': case 'iwall2': case 'metal': case 'wood': case 'stone': drawWall(c, b, A); break;
+      case 'fountain': drawFountain(c, b, A); break;
       case 'trim': drawTrim(c, b, A); break;
       case 'roof': drawRoof(c, b, A); break;
       case 'floor': drawSlab(c, b, A); break;

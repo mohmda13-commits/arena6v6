@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { WebSocket } from 'ws';
 import { Game } from './src/game';
 import { chooseRoom, sanitizeRoom } from './src/worker';
-import { BR } from '../shared/br';
+import { TDM } from '../shared/tdm';
 
 const TEST = process.env.ARENA_TEST === '1';
 export class Rooms {
@@ -23,7 +23,7 @@ export class Rooms {
   }
   /** GET /mm */
   mm(res: ServerResponse) {
-    const list = Array.from({ length: BR.PUBLIC_ROOMS }, (_, i) => 'pub-' + (i + 1)).map((room) => ({ room, st: this.get(room)?.status() ?? null }));
+    const list = Array.from({ length: TDM.PUBLIC_ROOMS }, (_, i) => 'pub-' + (i + 1)).map((room) => ({ room, st: this.get(room)?.status() ?? null }));
     const room = chooseRoom(list);
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ room, busy: !room, rooms: list.map((r) => [r.room, r.st?.s ?? '?', r.st?.n ?? 0]) }));

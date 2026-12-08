@@ -9,7 +9,7 @@ import { AR, L, MISC, miscUV, S, type SignSpec, DEC, decUV, lineUV } from './tex
 import { INT_K } from './build-boxes';
 import { decalQuadH } from './decals';
 
-const WALLS = new Set(['plaster', 'iwall', 'iwall2', 'metal', 'wood', 'trim']);
+const WALLS = new Set(['plaster', 'iwall', 'iwall2', 'metal', 'wood', 'trim', 'stone']);
 
 /** extra signs that are not in the deco list (pylons, street names) */
 export const EXTRA_SIGNS: SignSpec[] = [
@@ -20,9 +20,11 @@ export const EXTRA_SIGNS: SignSpec[] = [
   { key: '#st2', text: 'SOUQ RD', ar: 'طريق السوق', w: 1.1, h: 0.24, color: 0x2f6a4a, style: 'street' },
 ];
 export function collectSigns(def: MapDef): SignSpec[] {
-  const out: SignSpec[] = [];
+  const out: SignSpec[] = [], kinds = new Set(def.deco.map((d) => d.k));
   for (const d of def.deco) if (d.k === 'sign' && d.t) out.push({ key: d.t, text: d.t, ar: AR[d.t], w: d.w ?? 3, h: d.h ?? 0.6, color: d.c ?? 0x30404d });
-  return out.concat(EXTRA_SIGNS);
+  // only the pylons / blades this map actually has
+  const need = (k: string) => (k === '#motel' || k === '#vacancy' ? kinds.has('motelsign') : k === '#price' ? kinds.has('pricesign') : kinds.has('streetlamp'));
+  return out.concat(EXTRA_SIGNS.filter((sp) => need(sp.key)));
 }
 
 const uvR = (r: [number, number, number, number]): [number, number][] => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];

@@ -1,4 +1,4 @@
-/* ARENA — LAST SURVIVOR: menus, intro and shell. Every rule is scoped under #ui so it wins over the HUD stylesheet.
+/* ARENA 6v6: menus, intro and shell. Every rule is scoped under #ui so it wins over the HUD stylesheet.
    Direction: the menu sets dir="rtl" (Arabic) or dir="ltr" (English) on .shell / .m-busy / .m-toast; --fx (-1 RTL, 1 LTR)
    flips horizontal motion and --g is a gradient direction that starts at the inline-start edge. */
 #ui{

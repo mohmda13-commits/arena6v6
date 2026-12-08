@@ -18,13 +18,13 @@ function glyphPath(ch: string, ox: number, oy: number, s: number) {
 }
 
 export const LOGO_LINE1 = 'ARENA';
-export const LOGO_LINE2 = 'LAST SURVIVOR';
+export const LOGO_LINE2 = '6 V 6';
 /** second line cap height relative to "ARENA" (also used by the 3D intro) */
 export const LOGO_SCALE2 = 0.36;
 /** vertical gap between the two lines, in "ARENA" cap heights */
 export const LOGO_GAP = 0.2;
 
-/** Inline SVG wordmark: "ARENA" in brushed steel, "LAST SURVIVOR" in amber underneath, justified to the same width. */
+/** Inline SVG wordmark: "ARENA" in brushed steel, "6 V 6" in amber underneath, justified to the same width. */
 export function logoSvg(cls = 'logo') {
   const s = 40, k = LOGO_SCALE2;
   const c1 = [...LOGO_LINE1], c2 = [...LOGO_LINE2];
@@ -35,7 +35,7 @@ export function logoSvg(cls = 'logo') {
   const y2 = s * (1 + LOGO_GAP), s2 = s * k;
   c2.forEach((c, i) => { if (GLYPHS[c]) p2 += glyphPath(c, (b.xs[i] - GLYPHS[c].w / 2) * s2, y2, s2); });
   const w = a.width * s, h = y2 + s2, u = 'lg' + (++uid);
-  return `<svg class="${cls}" viewBox="-2 -2 ${(w + 4).toFixed(1)} ${(h + 4).toFixed(1)}" role="img" aria-label="ARENA — LAST SURVIVOR" dir="ltr">
+  return `<svg class="${cls}" viewBox="-2 -2 ${(w + 4).toFixed(1)} ${(h + 4).toFixed(1)}" role="img" aria-label="ARENA 6v6" dir="ltr">
   <defs><linearGradient id="${u}S" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f7fb"/><stop offset=".55" stop-color="#aab4c0"/><stop offset="1" stop-color="#6c7682"/></linearGradient>
   <linearGradient id="${u}A" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd38a"/><stop offset=".6" stop-color="#ffb347"/><stop offset="1" stop-color="#e07a12"/></linearGradient></defs>
   <path d="${p1}" fill="url(#${u}S)" fill-rule="evenodd"/><path d="${p2}" fill="url(#${u}A)" fill-rule="evenodd"/></svg>`;
@@ -50,55 +50,55 @@ export function emblemSvg(cls = 'emblem', mark = true) {
 }
 
 /**
- * Illustration of a map from its theme colours: the Sarab desert town at dusk (mesas, a water tower,
- * warehouses, the radio tower on its hill, a gas station canopy and low flat-roofed houses).
- * Every map id uses this town (battle royale ships a single map).
+ * Illustration of a map from its theme colours: the Old Souq in morning haze (domes and minarets beyond a
+ * crenellated city wall, flat roofs, a covered market with arched entrances, striped stall awnings and a palm).
+ * Every map id uses this scene (team deathmatch ships a single map).
  */
 export function mapArt(m: MapDef, cls = 'mapart') {
   const t = m.theme;
-  const top = hex(mix(t.skyTop, 0x0b1424, 0.35)), hor = hex(t.skyHorizon), sun = hex(t.sunColor), fog = hex(t.fog);
-  const haze = hex(mix(t.fog, t.skyHorizon, 0.35)), far = hex(mix(t.fog, t.hemiGround, 0.55));
-  const mid = hex(mix(t.skyGround, 0x000000, 0.5)), near = hex(mix(t.skyGround, 0x000000, 0.74)), deep = hex(mix(t.skyGround, 0x000000, 0.86));
-  const lit = '#ffcf7a';
+  const top = hex(mix(t.skyTop, 0x0b1424, 0.3)), hor = hex(t.skyHorizon), sun = hex(t.sunColor), fog = hex(t.fog);
+  const haze = hex(mix(t.fog, t.skyHorizon, 0.25)), far = hex(mix(t.fog, t.hemiGround, 0.5));
+  const mid = hex(mix(t.skyGround, 0x000000, 0.42)), near = hex(mix(t.skyGround, 0x000000, 0.7)), deep = hex(mix(t.skyGround, 0x000000, 0.86));
   const id = 'm' + m.id + (++uid);
-  // radio tower lattice (legs converge from x 255/269 at y 104 to 260.5/263.5 at y 40)
-  const lx = (y: number) => 255 + ((104 - y) / 64) * 5.5, rx = (y: number) => 269 - ((104 - y) / 64) * 5.5;
-  let brace = '';
-  for (let y = 102, i = 0; y > 46; y -= 8, i++) { const y2 = y - 8; brace += i % 2 ? `M${rx(y).toFixed(1)} ${y}L${lx(y2).toFixed(1)} ${y2}` : `M${lx(y).toFixed(1)} ${y}L${rx(y2).toFixed(1)} ${y2}`; }
-  const win = (x: number, y: number, w = 3, h = 2.4, o = 0.85) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${lit}" opacity="${o}"/>`;
+  // crenellations along the city wall (y 118) and arched openings of the market hall
+  let merl = ''; for (let x = 0; x < 320; x += 9) merl += `M${x} 118h5v-4h-5z`;
+  let arches = ''; for (const x of [112, 136, 160, 184]) arches += `M${x} 152v-11a7 7 0 0 1 14 0v11z`;
+  const stripes = (x: number, y: number, w: number, n: number, c1: string, c2: string) => {
+    let o = ''; const sw = w / n;
+    for (let i = 0; i < n; i++) o += `<path d="M${(x + i * sw).toFixed(1)} ${y}h${sw.toFixed(1)}l2 6h-${sw.toFixed(1)}z" fill="${i % 2 ? c2 : c1}"/>`;
+    return o;
+  };
   return `<svg class="${cls}" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-  <defs><linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset=".72" stop-color="${hor}"/></linearGradient>
-  <radialGradient id="${id}g" cx="${236 / 320}" cy="${70 / 180}" r=".5"><stop offset="0" stop-color="${sun}" stop-opacity=".95"/><stop offset=".14" stop-color="${sun}" stop-opacity=".45"/><stop offset="1" stop-color="${sun}" stop-opacity="0"/></radialGradient>
-  <linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${fog}" stop-opacity="0"/><stop offset="1" stop-color="${fog}" stop-opacity=".6"/></linearGradient>
-  <linearGradient id="${id}v" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#05070b" stop-opacity=".88"/></linearGradient></defs>
+  <defs><linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset=".7" stop-color="${hor}"/></linearGradient>
+  <radialGradient id="${id}g" cx="${78 / 320}" cy="${58 / 180}" r=".55"><stop offset="0" stop-color="${sun}" stop-opacity=".95"/><stop offset=".12" stop-color="${sun}" stop-opacity=".4"/><stop offset="1" stop-color="${sun}" stop-opacity="0"/></radialGradient>
+  <linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${fog}" stop-opacity="0"/><stop offset="1" stop-color="${fog}" stop-opacity=".65"/></linearGradient>
+  <linearGradient id="${id}v" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#05070b" stop-opacity=".86"/></linearGradient></defs>
   <rect width="320" height="180" fill="url(#${id}s)"/><rect width="320" height="180" fill="url(#${id}g)"/>
-  <circle cx="236" cy="70" r="8" fill="${sun}"/>
-  <path d="M0 117 L16 112 L34 113 L44 105 L70 105 L80 112 L118 114 Q150 109 182 113 L204 111 L214 104 L236 104 L244 110 L320 114 V180 H0Z" fill="${haze}"/>
-  <rect y="86" width="320" height="50" fill="url(#${id}f)"/>
-  <path d="M0 128 Q60 121 120 126 T236 122 T320 126 V180 H0Z" fill="${far}"/>
+  <circle cx="78" cy="58" r="8" fill="${sun}"/>
+  <g fill="${haze}">
+    <path d="M0 112 H22 V100 H46 V106 H70 V98 H96 V108 H128 V102 H150 V110 H188 V100 H214 V106 H252 V97 H282 V104 H320 V180 H0Z"/>
+    <path d="M196 100 a13 13 0 0 1 26 0z"/><path d="M58 98 a10 10 0 0 1 20 0z"/>
+    <path d="M232 97 V52 h3.4 l1 -4 h3.2 l1 4 h3.4 V97z"/><path d="M233.5 48 h9 l-4.5 -9z"/><rect x="230.8" y="66" width="14.4" height="2.4"/>
+    <path d="M118 102 V70 h2.6 l.8 -3 h2.4 l.8 3 h2.6 V102z"/><path d="M119.4 67 h6.6 l-3.3 -7z"/>
+  </g>
+  <rect y="84" width="320" height="50" fill="url(#${id}f)"/>
+  <g fill="${far}"><path d="M0 118 H320 V140 H0Z"/><path d="${merl}"/>
+    <path d="M150 118 V108 a13 13 0 0 1 26 0 V118Z"/><path d="M162.6 95 h0.8 v-5 h-0.8z"/>
+    <rect x="28" y="106" width="9" height="12"/><rect x="284" y="104" width="10" height="14"/></g>
   <g fill="${mid}">
-    <path d="M190 134 Q228 104 262 102 Q294 101 320 112 V180 H190Z"/>
-    <path d="M92 134 V110 Q124 95 156 110 V134Z"/><path d="M150 134 V114 L174 103.5 L198 114 V134Z"/>
-    <path d="M52 95 h24 v-14 h-24z"/><path d="M49.5 81.5 L64 71 L78.5 81.5Z"/><rect x="49" y="94" width="30" height="2"/>
-    <path d="M0 134 Q80 128 160 133 T320 131 V180 H0Z"/>
+    <path d="M0 152 V128 H40 V125 H44 V136 H88 V131 H104 V152Z"/>
+    <path d="M104 152 V130 H212 V152Z"/><path d="M100 130 H216 V126.5 H100Z"/>
+    <path d="M212 152 V126 H246 V122 H252 V132 H292 V128 H320 V152Z"/>
   </g>
-  <g stroke="${mid}" fill="none" stroke-width="1.7"><path d="M55 132 L58.5 96 M73 132 L69.5 96 M56.5 120 L71.5 106 M71.5 120 L56.5 106"/>
-    <path d="M255 104 L260.5 40 M269 104 L263.5 40" stroke-width="1.6"/><path d="${brace}" stroke-width=".9"/><path d="M262 40 V29" stroke-width="1.1"/>
-    <path d="M266 62 l5 -2 M266 62 l1 5" stroke-width="1.2"/></g>
-  <circle cx="262" cy="29" r="5" fill="#ff5a4a" opacity=".3"/><circle cx="262" cy="29" r="1.6" fill="#ff7a5c"/>
-  <rect x="120" y="120" width="10" height="14" fill="${lit}" opacity=".5"/>
-  <g fill="${near}">
-    <path d="M0 152 V141 H5 V138.5 H33 V141 H38 V152Z"/><path d="M36 152 V134 H40 V131.5 H66 V134 H70 V152Z"/>
-    <path d="M96 152 V143 H100 V140.5 H130 V143 H134 V152Z"/>
-    <path d="M198 136 H252 V139.5 H198Z"/><rect x="204" y="139" width="2.6" height="12"/><rect x="243" y="139" width="2.6" height="12"/>
-    <path d="M258 152 V137 H262 V134.5 H292 V137 H296 V152Z"/><path d="M292 152 V142 H296 V140 H320 V152Z"/>
-    <path d="M0 150 Q80 145 160 149.5 T320 147.5 V180 H0Z"/>
-  </g>
-  <g stroke="${near}" fill="none" stroke-linecap="round"><path d="M154 150 Q151.5 138 156 125" stroke-width="2.4"/>
-    <path d="M156 125 q-8 -2 -13 4 M156 125 q8 -3 13 3 M156 125 q-4 -6 -11 -6 M156 125 q4 -6 11 -5 M156 125 q1 -6 -2 -10" stroke-width="1.6"/></g>
-  ${win(12, 144)}${win(24, 144)}${win(46, 139)}${win(58, 139, 3, 2.4, 0.55)}${win(110, 146)}${win(268, 141)}${win(281, 141, 3, 2.4, 0.6)}${win(302, 145)}
-  <rect x="214" y="143" width="20" height="7" fill="${deep}"/><rect x="216" y="144.5" width="16" height="1.6" fill="${lit}" opacity=".6"/>
-  <path d="M0 166 Q90 160 170 165 T320 163 V180 H0Z" fill="${deep}"/>
+  <g fill="${deep}"><path d="${arches}"/><rect x="14" y="138" width="8" height="14"/><rect x="62" y="142" width="6" height="10"/><rect x="262" y="139" width="7" height="13"/></g>
+  ${stripes(8, 133, 30, 6, '#b8452e', '#e8dcc4')}${stripes(56, 138, 24, 5, '#2f6a4a', '#e8dcc4')}${stripes(226, 134, 30, 6, '#2f5a8a', '#e8dcc4')}${stripes(276, 136, 26, 5, '#c9a032', '#7a3a22')}
+  <path d="M120 128 Q160 136 200 128" stroke="#b8452e" stroke-width="2.4" fill="none" opacity=".9"/>
+  <g fill="${near}"><path d="M0 180 V156 Q80 150 160 155 T320 153 V180Z"/>
+    <path d="M40 158 h22 v-7 h-22z"/><path d="M38 151 h26 l-2 -4 h-22z" fill="#c26a3a" opacity=".85"/>
+    <path d="M252 157 h20 v-6 h-20z"/><path d="M250 151 h24 l-2 -4 h-20z" fill="#3e7a5a" opacity=".85"/></g>
+  <g stroke="${near}" fill="none" stroke-linecap="round"><path d="M300 156 Q297.5 140 302 124" stroke-width="2.4"/>
+    <path d="M302 124 q-8 -2 -13 4 M302 124 q8 -3 13 3 M302 124 q-4 -6 -11 -6 M302 124 q4 -6 11 -5 M302 124 q1 -6 -2 -10" stroke-width="1.6"/></g>
+  <path d="M0 168 Q90 162 170 167 T320 165 V180 H0Z" fill="${deep}"/>
   <rect width="320" height="180" fill="url(#${id}v)"/></svg>`;
 }
 

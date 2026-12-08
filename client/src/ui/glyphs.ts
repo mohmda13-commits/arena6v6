@@ -1,4 +1,4 @@
-// Original angular stencil-style glyphs for the "ARENA / LAST SURVIVOR" wordmark, as polygons (cap height = 1).
+// Original angular stencil-style glyphs for the "ARENA / 6 V 6" wordmark, as polygons (cap height = 1).
 // Outer polygons are counter-clockwise (y up); holes may use either winding.
 import * as THREE from 'three';
 
@@ -16,6 +16,7 @@ export const GLYPHS: Record<string, Glyph> = {
   U: { w: 0.76, outer: [[0.14, 0], [0.62, 0], [0.76, 0.14], [0.76, 1], [0.56, 1], [0.56, 0.18], [0.2, 0.18], [0.2, 1], [0, 1], [0, 0.14]] },
   V: { w: 0.8, outer: [[0.29, 0], [0.51, 0], [0.8, 1], [0.6, 1], [0.4, 0.3], [0.2, 1], [0, 1]] },
   I: { w: 0.2, outer: [[0, 0], [0.2, 0], [0.2, 1], [0, 1]] },
+  '6': { w: 0.74, outer: [[0.14, 0], [0.6, 0], [0.74, 0.14], [0.74, 0.46], [0.6, 0.6], [0.2, 0.6], [0.2, 0.82], [0.7, 0.82], [0.7, 1], [0.14, 1], [0, 0.86], [0, 0.14]], holes: [[[0.2, 0.17], [0.54, 0.17], [0.54, 0.43], [0.2, 0.43]]] },
   O: { w: 0.78, outer: [[0.14, 0], [0.64, 0], [0.78, 0.14], [0.78, 0.86], [0.64, 1], [0.14, 1], [0, 0.86], [0, 0.14]], holes: [[[0.2, 0.18], [0.58, 0.18], [0.58, 0.82], [0.2, 0.82]]] },
 };
 

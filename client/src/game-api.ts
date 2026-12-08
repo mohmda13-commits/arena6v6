@@ -31,15 +31,19 @@ export interface AppOptions {
   settings: Settings;
 }
 
-/** one finished battle royale match, for the local profile */
+/** one finished team deathmatch, for the local profile */
 export interface MatchResult {
-  place: number; // 1 = last survivor
-  n: number; // players in the match
-  kills: number;
-  damage: number;
-  survivedMs: number;
-  won: boolean; // place 1 (also true for a shared #1 in a draw)
+  won: boolean;
   draw: boolean;
+  kills: number;
+  deaths: number;
+  assists: number;
+  score: number; // personal points (kills, headshots, assists)
+  damage: number;
+  mvp: boolean;
+  teamScore: number;
+  enemyScore: number;
+  durMs: number;
 }
 
 /**
@@ -47,7 +51,7 @@ export interface MatchResult {
  *   const app = new App(canvas, opts);   // loads the map + connects to the room (lobby first)
  *   app.onExit = () => {...};             // player left (menu button / leave)
  *   app.onMatchEnd = (r) => {...};        // every finished match (profile stats)
- *   app.onReject = (reason) => {...};     // room refused us ('started' | 'full'); app is disposed by the shell
+ *   app.onReject = (reason) => {...};     // room refused us ('started' = results screen / almost over, 'full'); app is disposed by the shell
  *   app.applySettings(settings);          // live settings change
  *   app.dispose();                        // frees GPU memory, sockets, listeners
  */

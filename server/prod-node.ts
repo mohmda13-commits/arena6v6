@@ -63,6 +63,6 @@ setInterval(() => {
   rooms.sweep();
 }, 30000);
 
-server.listen(PORT, HOST, () => console.log(`ARENA — LAST SURVIVOR server: http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  (game socket /ws, health /health)`));
+server.listen(PORT, HOST, () => console.log(`ARENA 6v6 server: http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  (game socket /ws, health /health)`));
 const shutdown = () => { console.log('shutting down'); rooms.stopAll(); wss.close(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000); };
 process.on('SIGTERM', shutdown); process.on('SIGINT', shutdown);

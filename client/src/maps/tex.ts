@@ -319,7 +319,7 @@ P[L.crate] = (g, s, r) => {
   g.save(); g.translate(s / 2, s / 2); g.rotate(-Math.PI / 4); g.fillStyle = 'rgb(160,118,68)'; g.fillRect(-s * 0.62, -b / 2, s * 1.24, b); g.strokeStyle = 'rgba(40,22,8,.7)'; g.strokeRect(-s * 0.62, -b / 2, s * 1.24, b); g.restore();
   bat(0, 0, s, b); bat(0, s - b, s, b);
   g.fillStyle = 'rgba(25,20,15,.85)'; for (const [x, y] of [[b / 2, b / 2], [s - b / 2, b / 2], [b / 2, s - b / 2], [s - b / 2, s - b / 2]]) { g.beginPath(); g.arc(x, y, s / 130, 0, 7); g.fill(); }
-  g.fillStyle = 'rgba(30,25,20,.5)'; g.font = `bold ${s / 12}px monospace`; g.textAlign = 'center'; g.fillText('SRB-07', s / 2, s * 0.64);
+  g.fillStyle = 'rgba(30,25,20,.5)'; g.font = `bold ${s / 12}px monospace`; g.textAlign = 'center'; g.fillText(`${TAG[0].slice(0, 3)}-07`, s / 2, s * 0.64);
 };
 P[L.container] = (g, s, r, k) => {
   const ribs = 10;
@@ -577,7 +577,7 @@ function paintMisc(g: G, s: number, r: R) {
     g.fillStyle = '#1e2322'; g.fillRect(x + c * 0.12, y + c * 0.26, c * 0.76, c * 0.3);
     g.fillStyle = '#9fbf7a'; g.font = `bold ${c * 0.11}px monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('00.00', x + c / 2, y + c * 0.34); g.fillText('-- --', x + c / 2, y + c * 0.48);
     g.fillStyle = '#2f2f2f'; for (let k = 0; k < 3; k++) g.fillRect(x + c * (0.18 + k * 0.24), y + c * 0.66, c * 0.16, c * 0.1);
-    g.fillStyle = '#f2efe6'; g.font = `bold ${c * 0.1}px sans-serif`; g.fillText('SARAB', x + c / 2, y + c * 0.09);
+    g.fillStyle = '#f2efe6'; g.font = `bold ${c * 0.1}px sans-serif`; g.fillText('FUEL', x + c / 2, y + c * 0.09);
     streaksIn(g, x, y, c, r);
   });
   // goods: shelf items (boxes, cans, bottles) seen from the front
@@ -618,7 +618,15 @@ export interface SignSpec { key: string; text: string; ar?: string; w: number; h
 export const AR: Record<string, string> = {
   'TOWN HALL': 'دار البلدية', 'SARAB FUEL': 'وقود سراب', 'AUTO REPAIR': 'تصليح سيارات', MARKET: 'سوق', PHARMACY: 'صيدلية', HARDWARE: 'أدوات وعدد',
   DINER: 'مطعم', 'SARAB LOGISTICS': 'سراب للنقل', 'DEPOT 2': 'مستودع ٢', DEPOT: 'مستودع', MOTEL: 'نُزُل',
+  // old market (souq)
+  SPICES: 'بهارات', TEXTILES: 'أقمشة', COPPER: 'نحاسيات', LAMPS: 'فوانيس', BAKERY: 'مخبز', PERFUME: 'عطور', POTTERY: 'فخار',
+  'TEA HOUSE': 'مقهى الشاي', KHAN: 'خان', GRAIN: 'حبوب', WORKSHOP: 'ورشة', GOLD: 'ذهب', CARPETS: 'سجاد', 'SPICE MILL': 'مطحنة',
+  DATES: 'تمور', SWEETS: 'حلويات', HERBS: 'عطارة', LEATHER: 'جلود', COFFEE: 'قهوة', CARAVAN: 'القافلة', STORES: 'مخازن',
+  GARAGE: 'كراج', BRASS: 'نحاس', 'OLD SOUQ': 'السوق القديم',
 };
+/** short place name painted by the stencil and graffiti decals: [latin, arabic] per map id */
+const MAP_TAG: Record<string, [string, string]> = { sarab: ['SARAB', 'سراب'], souq: ['SOUQ', 'السوق'] };
+let TAG: [string, string] = ['SARAB', 'سراب'];
 const EN_FONT = '"Arial Narrow", "Liberation Sans Narrow", Arial, "Liberation Sans", Helvetica, sans-serif';
 const AR_FONT = '"Geeza Pro", "Noto Naskh Arabic", "Noto Sans Arabic", Tahoma, Arial, "DejaVu Sans", sans-serif';
 function fitText(g: G, text: string, font: string, maxW: number, maxH: number, weight = 'bold') {
@@ -721,6 +729,7 @@ export interface TexOpts { size: number; nsize: number; decal: number; foliage: 
 /** paint every layer, build the arrays (albedo+rough, normals), decal atlas and foliage */
 export async function buildTextures(ctx: KitCtx, def: MapDef, signs: SignSpec[], o: TexOpts): Promise<TexSet> {
   const t0 = performance.now(), s = o.size, ns = o.nsize, n = NLAYERS;
+  TAG = MAP_TAG[def.id] ?? [def.name.toUpperCase(), def.nameAr];
   const kit = makeKit();
   const alb = new Uint8Array(s * s * 4 * n), nrm = ns > 0 ? new Uint8Array(ns * ns * 4 * n) : null;
   const [cv, g] = canvas(s);
@@ -848,7 +857,7 @@ function paintDecals(g: G, s: number, r: R) {
   cell(DEC.streak, (x, y) => { for (let i = 0; i < 16; i++) { const px = x + c * (0.15 + r() * 0.7), w = (3 + r() * 12) * k, len = c * (0.4 + r() * 0.6); const gr = g.createLinearGradient(0, y, 0, y + len); gr.addColorStop(0, 'rgba(70,50,30,.5)'); gr.addColorStop(1, 'rgba(70,50,30,0)'); g.fillStyle = gr; g.fillRect(px, y, w, len); } });
   const spray = (x: number, y: number, col: string, fn: () => void) => { g.save(); g.strokeStyle = col; g.fillStyle = col; g.lineCap = 'round'; g.lineJoin = 'round'; g.shadowColor = col; g.shadowBlur = 4 * k; fn(); g.restore(); void x; void y; };
   cell(DEC.graffA, (x, y) => spray(x, y, 'rgba(40,70,140,.85)', () => { g.lineWidth = 12 * k; g.beginPath(); g.moveTo(x + c * 0.12, y + c * 0.65); for (let i = 0; i < 9; i++) g.lineTo(x + c * (0.15 + i * 0.09), y + c * (0.35 + r() * 0.35)); g.stroke(); g.lineWidth = 6 * k; g.beginPath(); g.arc(x + c * 0.8, y + c * 0.35, c * 0.08, 0, 7); g.stroke(); }));
-  cell(DEC.graffB, (x, y) => spray(x, y, 'rgba(150,30,25,.85)', () => { g.font = `bold ${c * 0.34}px ${AR_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('سراب', x + c / 2, y + c * 0.48); g.lineWidth = 5 * k; g.beginPath(); g.moveTo(x + c * 0.15, y + c * 0.78); g.lineTo(x + c * 0.85, y + c * 0.74); g.stroke(); }));
+  cell(DEC.graffB, (x, y) => spray(x, y, 'rgba(150,30,25,.85)', () => { g.font = `bold ${c * 0.34}px ${AR_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(TAG[1], x + c / 2, y + c * 0.48); g.lineWidth = 5 * k; g.beginPath(); g.moveTo(x + c * 0.15, y + c * 0.78); g.lineTo(x + c * 0.85, y + c * 0.74); g.stroke(); }));
   cell(DEC.graffC, (x, y) => spray(x, y, 'rgba(25,25,25,.85)', () => { g.lineWidth = 9 * k; g.font = `bold ${c * 0.3}px ${EN_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('X 13', x + c / 2, y + c * 0.45); g.beginPath(); g.moveTo(x + c * 0.2, y + c * 0.72); g.lineTo(x + c * 0.8, y + c * 0.72); g.lineTo(x + c * 0.7, y + c * 0.64); g.moveTo(x + c * 0.8, y + c * 0.72); g.lineTo(x + c * 0.7, y + c * 0.8); g.stroke(); }));
   cell(DEC.poster, (x, y) => {
     g.fillStyle = '#e4d9bf'; g.beginPath(); g.moveTo(x + c * 0.2, y + c * 0.1); g.lineTo(x + c * 0.8, y + c * 0.1); g.lineTo(x + c * 0.8, y + c * 0.62); g.lineTo(x + c * 0.66, y + c * 0.7); g.lineTo(x + c * 0.6, y + c * 0.9); g.lineTo(x + c * 0.2, y + c * 0.9); g.closePath(); g.fill();
@@ -858,7 +867,7 @@ function paintDecals(g: G, s: number, r: R) {
   cell(DEC.holes, (x, y) => { for (let i = 0; i < 12; i++) { const px = x + c * (0.2 + r() * 0.6), py = y + c * (0.2 + r() * 0.6), rad = (3 + r() * 4) * k; g.fillStyle = 'rgba(200,190,175,.6)'; g.beginPath(); g.arc(px, py, rad * 2.2, 0, 7); g.fill(); g.fillStyle = 'rgba(25,22,20,.95)'; g.beginPath(); g.arc(px, py, rad, 0, 7); g.fill(); } });
   cell(DEC.litter, (x, y) => { for (let i = 0; i < 16; i++) { const px = x + c * (0.15 + r() * 0.7), py = y + c * (0.15 + r() * 0.7), w = c * (0.05 + r() * 0.1), h = w * (0.6 + r() * 0.8); g.save(); g.translate(px, py); g.rotate(r() * 6); g.fillStyle = ['rgba(235,228,210,.95)', 'rgba(200,180,140,.95)', 'rgba(150,40,30,.9)', 'rgba(60,90,120,.9)'][i % 4]; g.fillRect(-w / 2, -h / 2, w, h); g.restore(); } });
   cell(DEC.line, (x, y) => { g.fillStyle = 'rgba(240,238,228,.88)'; g.fillRect(x, y + c * 0.3, c, c * 0.4); g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 34; i++) { g.fillStyle = `rgba(0,0,0,${0.15 + r() * 0.45})`; g.beginPath(); g.ellipse(x + r() * c, y + c * (0.3 + r() * 0.4), (3 + r() * 12) * k, (1.5 + r() * 5) * k, r() * 3, 0, 7); g.fill(); } for (let i = 0; i < 400 * k; i++) { g.fillStyle = `rgba(0,0,0,${0.3 + r() * 0.5})`; g.fillRect(x + r() * c, y + c * (0.3 + r() * 0.4), 1.5 * k, 1.5 * k); } g.globalCompositeOperation = 'source-over'; });
-  cell(DEC.stencil, (x, y) => { g.fillStyle = 'rgba(30,30,30,.85)'; g.font = `bold ${c * 0.36}px ${EN_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SARAB', x + c / 2, y + c * 0.42); g.font = `bold ${c * 0.2}px ${AR_FONT}`; g.fillText('سراب', x + c / 2, y + c * 0.75); });
+  cell(DEC.stencil, (x, y) => { g.fillStyle = 'rgba(30,30,30,.85)'; g.font = `bold ${c * 0.36}px ${EN_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(TAG[0], x + c / 2, y + c * 0.42); g.font = `bold ${c * 0.2}px ${AR_FONT}`; g.fillText(TAG[1], x + c / 2, y + c * 0.75); });
 }
 
 function paintFoliage(g: G, s: number, r: R) {

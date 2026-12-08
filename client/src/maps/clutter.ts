@@ -15,7 +15,7 @@ import type { Ground } from './terrain';
 
 type R = () => number;
 const rz90 = () => new THREE.Matrix4().makeRotationZ(Math.PI / 2);
-const WALLS = new Set(['plaster', 'metal', 'wood']);
+const WALLS = new Set(['plaster', 'metal', 'wood', 'stone']);
 
 function onRoad(c: BuildCtx, x: number, z: number, pad = 0.5) {
   if (c.paved && (c.paved(x, z) || c.paved(x - pad, z) || c.paved(x + pad, z) || c.paved(x, z - pad) || c.paved(x, z + pad))) return true;
