@@ -1,4 +1,4 @@
-// Cinematic 3D logo reveal: metallic stencil letters "ARENA" assemble, "LAST SURVIVOR" slams in underneath on the
+// Cinematic 3D logo reveal: metallic stencil letters "ARENA" assemble, "6 V 6" slams in underneath on the
 // impact, light sweep across the lettering, dust particles, shockwave ring, letterbox bars. Skippable.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -29,7 +29,7 @@ export function playIntro(host: HTMLElement, o: IntroOptions): IntroHandle {
   const tl = o.short ? SHORT : FULL;
   const el = document.createElement('div'); el.className = 'intro';
   el.innerHTML = `<div class="intro-lb top"></div><div class="intro-lb bot"></div>
-    <div class="intro-sub"><span class="ar">${tr('آخر من يبقى ينتصر', 'Last one standing wins')}</span><span class="en">SOLO BATTLE ROYALE · 12 PLAYERS</span></div>
+    <div class="intro-sub"><span class="ar">${tr('قتال فرق · ستة ضد ستة', 'Team deathmatch · six against six')}</span><span class="en">TEAM DEATHMATCH · 6V6</span></div>
     <div class="intro-flash"></div><div class="intro-vig"></div>`;
   const canvas = document.createElement('canvas'); canvas.className = 'intro-cv';
   el.prepend(canvas); host.appendChild(el);
@@ -48,7 +48,7 @@ export function playIntro(host: HTMLElement, o: IntroOptions): IntroHandle {
   roomEnv.traverse((n) => { const m = n as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose(); });
   scene.environment = envTex;
 
-  // ---- logo: "ARENA" (steel) over "LAST SURVIVOR" (amber, justified to the same width) ----
+  // ---- logo: "ARENA" (steel) over "6 V 6" (amber, justified to the same width) ----
   const root = new THREE.Group(); scene.add(root);
   const steelTex = faceTexture(['#ffffff', '#dfe5ec', '#8c96a2', '#c3cbd4', '#5d6672']);
   const amberTex = faceTexture(['#fff0c8', '#ffc66a', '#e88a1c', '#ffb347', '#9a4c08']);
@@ -145,7 +145,7 @@ export function playIntro(host: HTMLElement, o: IntroOptions): IntroHandle {
       L.m.rotation.set(L.rx * (1 - e), L.ry * (1 - e), 0);
       L.m.visible = k > 0;
     }
-    // "LAST SURVIVOR" slams in under the word
+    // "6 V 6" slams in under the word
     const sk = seg(t, tl.impact - 0.16, tl.impact);
     tagGroup.visible = sk > 0;
     tagGroup.position.z = 5 * (1 - sk * sk);

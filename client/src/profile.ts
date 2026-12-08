@@ -1,7 +1,7 @@
-// Local player profile: name, preferences, settings and lifetime battle royale stats (localStorage, no server).
+// Local player profile: name, preferences, settings and lifetime team deathmatch stats (localStorage, no server).
 import { DEFAULT_SETTINGS, FPS_CAPS, type Settings, type MatchResult } from './game-api';
 
-const KEY = 'arena.br.stats.v1';
+const KEY = 'arena.tdm.stats.v1';
 const SKEY = 'arena.br.settings.v1';
 const PKEY = 'arena.br.prefs.v1';
 
@@ -15,11 +15,10 @@ function readJSON<T>(k: string): Partial<T> {
 const clamp = (v: unknown, lo: number, hi: number, d: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
 export interface Stats {
-  matches: number; wins: number; top3: number; kills: number; damage: number; xp: number;
-  bestPlace: number; // 0 = none yet
-  mostKills: number; survivedMs: number;
+  matches: number; wins: number; kills: number; deaths: number; assists: number; damage: number; xp: number;
+  mvps: number; mostKills: number; bestScore: number; playedMs: number;
 }
-const EMPTY: Stats = { matches: 0, wins: 0, top3: 0, kills: 0, damage: 0, xp: 0, bestPlace: 0, mostKills: 0, survivedMs: 0 };
+const EMPTY: Stats = { matches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, damage: 0, xp: 0, mvps: 0, mostKills: 0, bestScore: 0, playedMs: 0 };
 
 export interface Prefs { introSeen: boolean; controlsSeen: boolean }
 const DEFAULT_PREFS: Prefs = { introSeen: false, controlsSeen: false };
@@ -31,10 +30,9 @@ export function levelInfo(xp: number) {
   while (rest >= xpForLevel(lvl) && lvl < 999) { rest -= xpForLevel(lvl); lvl++; }
   return { level: lvl, into: rest, need: xpForLevel(lvl), frac: rest / xpForLevel(lvl) };
 }
-/** XP for a finished match: kills, placement (relative to the lobby size) and survival time */
+/** XP for a finished match: personal score, the result and time played */
 export function matchXp(r: MatchResult) {
-  const rank = r.n > 1 ? 1 - (r.place - 1) / (r.n - 1) : 1; // 1 = winner, 0 = first out
-  return Math.round(r.kills * 120 + Math.min(1500, r.damage) * 0.3 + rank * 300 + (r.won ? 400 : 0) + Math.min(480, r.survivedMs / 1000) * 0.5);
+  return Math.round(Math.max(0, r.score) * 1.2 + Math.min(1500, r.damage) * 0.2 + (r.won ? 500 : r.draw ? 250 : 100) + (r.mvp ? 250 : 0) + Math.min(600, r.durMs / 1000) * 0.5);
 }
 
 class Profile {
@@ -46,7 +44,7 @@ class Profile {
 
   constructor() {
     this.name = (store.get('name') || '').replace(/[\u0000-\u001f<>&"]/g, '').slice(0, 16);
-    if (!this.name) { this.name = 'Survivor' + Math.floor(Math.random() * 900 + 100); store.set('name', this.name); }
+    if (!this.name) { this.name = 'Soldier' + Math.floor(Math.random() * 900 + 100); store.set('name', this.name); }
     const s = readJSON<Stats>(KEY);
     this.stats = { ...EMPTY };
     for (const k of Object.keys(EMPTY) as (keyof Stats)[]) this.stats[k] = clamp(s[k], 0, 1e12, 0);
@@ -82,21 +80,22 @@ class Profile {
   resetSettings() { this.setSettings({ ...DEFAULT_SETTINGS, lang: this.settings.lang }); }
 
   record(r: MatchResult) {
-    const s = this.stats;
+    const s = this.stats, n = (v: number) => Math.max(0, Math.round(v) || 0);
     s.matches++;
     if (r.won) s.wins++;
-    if (r.place <= 3) s.top3++;
-    s.kills += Math.max(0, r.kills | 0);
-    s.damage += Math.max(0, Math.round(r.damage));
-    s.mostKills = Math.max(s.mostKills, r.kills | 0);
-    s.bestPlace = s.bestPlace ? Math.min(s.bestPlace, r.place) : r.place;
-    s.survivedMs += Math.max(0, r.survivedMs);
+    if (r.mvp) s.mvps++;
+    s.kills += n(r.kills); s.deaths += n(r.deaths); s.assists += n(r.assists); s.damage += n(r.damage);
+    s.mostKills = Math.max(s.mostKills, n(r.kills));
+    s.bestScore = Math.max(s.bestScore, n(r.score));
+    s.playedMs += n(r.durMs);
     s.xp += matchXp(r);
     store.set(KEY, JSON.stringify(s));
     this.emit();
   }
+
   get winRate() { return this.stats.matches ? this.stats.wins / this.stats.matches : 0; }
   get avgKills() { return this.stats.matches ? this.stats.kills / this.stats.matches : 0; }
+  get kd() { return this.stats.kills / Math.max(1, this.stats.deaths); }
 }
 
 export const profile = new Profile();

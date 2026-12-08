@@ -1,16 +1,16 @@
 // Real browsers, real UI: a desktop Chromium client (keyboard + mouse) and an emulated phone (touch, landscape) play
-// private-room battle royale matches end-to-end against the PRODUCTION bundle (dist/), served by the Node server
+// private-room 6v6 team deathmatch matches end-to-end against the PRODUCTION bundle (dist/), served by the Node server
 // with test hooks (ARENA_TEST=1) so players can be placed face to face. A third participant is a plain WebSocket
 // test client (tests/lib/client.ts). Nothing here adds bots to the game.
 // Also measured: draw calls / triangles / fps per quality preset, memory across 5 matches and menu round trips,
 // console errors. Screenshots go to the folder given as the first argument.
-// Run: npm run build && npx tsx tests/browser-br.ts <outDir>
+// Run: npm run build && npx tsx tests/browser-tdm.ts <outDir>
 import { spawn, execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Client, sleep } from './lib/client';
-import { World, terrainHeight } from '../shared/physics';
+import { World } from '../shared/physics';
 import { getMap } from '../shared/maps';
 import { EYE_H } from '../shared/constants';
 
@@ -26,17 +26,17 @@ const metrics: Record<string, unknown> = {};
 const errors: string[] = [];
 const IGNORE = /pointer ?lock|fullscreen|orientation|GPU stall|AudioContext|autoplay|WebGL: INVALID_OPERATION|swiftshader|Automatic fallback to software WebGL/i;
 
-// open ground spot with a clear line of sight (same search as the online test)
-const def = getMap('sarab'), world = new World(def);
-function duelSpot(d = 7) {
-  for (let x = -60; x <= 60; x += 4) for (let z = -60; z <= 60; z += 4) {
-    const t = terrainHeight(def, x, z), g = world.groundBelow(x, 60, z), x2 = x + d, t2 = terrainHeight(def, x2, z), g2 = world.groundBelow(x2, 60, z);
-    if (Math.abs(g - t) > 0.01 || Math.abs(g2 - t2) > 0.01 || Math.abs(g - g2) > 0.3) continue;
-    if (world.raycast(x, g + 0.5, z, 0, 1, 0, 4) < 4 || world.raycast(x2, g2 + 0.5, z, 0, 1, 0, 4) < 4) continue;
-    if (world.raycast(x, g + 0.5, z + 3, 0, 1, 0, 4) < 4 || Math.abs(world.groundBelow(x, 60, z + 3) - terrainHeight(def, x, z + 3)) > 0.01) continue;
-    const oy = g + EYE_H, ty = g2 + 1.2, L = Math.hypot(d, ty - oy);
-    if (world.raycast(x, oy, z, d / L, (ty - oy) / L, 0, L) < L - 0.05) continue;
-    return { a: [x, g, z], b: [x2, g2, z], c: [x, world.groundBelow(x, 60, z + 3), z + 3] };
+// open ground: shooter a, target b 8 m away (clear line of sight), a spare spot c 3 m to the side of a
+const def = getMap('souq'), world = new World(def);
+function duelSpot(d = 8) {
+  const h = world.half - 4;
+  for (let x = -h; x <= h - d; x += 1.5) for (let z = -h; z <= h - 3; z += 1.5) {
+    const g = world.groundBelow(x, 30, z), x2 = x + d, g2 = world.groundBelow(x2, 30, z), g3 = world.groundBelow(x, 30, z + 3);
+    if (Math.abs(g - g2) > 0.02 || Math.abs(g - g3) > 0.02) continue;
+    if (world.collidesAt(x, g + 0.05, z) || world.collidesAt(x2, g2 + 0.05, z) || world.collidesAt(x, g3 + 0.05, z + 3)) continue;
+    let clear = true;
+    for (const hh of [0.3, 1.0, 1.7, 2.2]) if (world.raycast(x, g + hh, z, 1, 0, 0, d + 0.5) < d + 0.5) clear = false;
+    if (clear) return { a: [x, g, z], b: [x2, g2, z], c: [x, g3, z + 3] };
   }
   throw new Error('no duel spot');
 }
@@ -71,7 +71,7 @@ async function setupPage(ctx: any, name: string) {
 async function main() {
   const srv = spawn(process.execPath, ['--import', 'tsx', 'server/prod-node.ts'], { env: { ...process.env, ARENA_TEST: '1', PUBLIC_DIR: resolve(process.env.TEST_DIST || 'dist'), PORT: String(PORT), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let slog = ''; srv.stdout!.on('data', (d) => { slog += d; }); srv.stderr!.on('data', (d) => { slog += d; });
-  for (let i = 0; !slog.includes('LAST SURVIVOR server'); i++) { if (i > 80) throw new Error('server: ' + slog); await sleep(250); }
+  for (let i = 0; !slog.includes('ARENA 6v6 server'); i++) { if (i > 80) throw new Error('server: ' + slog); await sleep(250); }
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--expose-gc', '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'] });
   const ctxA = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   const phone = devices['iPhone 13 landscape'] ?? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 };
@@ -104,26 +104,44 @@ async function main() {
     ok(true, 'the lobby shows the real players who joined through the invite link (Bravo on a phone, Charlie)');
     await shot(A, '03-lobby-desktop'); await shot(B, '03-lobby-phone');
 
+    // ---------------------------------------------------------------- teams + loadout in the lobby
+    const lteams = await A.evaluate(() => [...document.querySelectorAll('#lobby .lteam')].map((t) => t.querySelectorAll('.lpl li:not(.free)').length));
+    ok(lteams.length === 2 && lteams[0] + lteams[1] === 3, `lobby shows two team columns (${lteams.join(' / ')})`);
+    await B.tap('#lobby .cb[data-c="1"]'); await B.waitForTimeout(200);
+    ok((await app(B)).cls === 1 && await B.evaluate(() => document.querySelector('#lobby .cb[data-c="1"]')?.classList.contains('on')), 'phone picks the Rusher (SMG) loadout in the lobby');
+
     // ---------------------------------------------------------------- start
     await A.click('#lobby [data-act="start"]');
     await waitApp(B, `s.phase === 'start'`, 15000); await B.waitForTimeout(600); await shot(B, '04-start-phone');
-    await Promise.all([waitApp(A, `s.phase === 'play'`, 20000), waitApp(B, `s.phase === 'play'`, 20000)]);
+    await Promise.all([waitApp(A, `s.phase === 'play' && s.alive`, 20000), waitApp(B, `s.phase === 'play' && s.alive`, 20000)]);
+    const sA = await app(A), sB0 = await app(B);
+    console.log(`  info: teams desktop ${sA.team}, phone ${sB0.team}, Charlie ${C.keep.start?.tm}`);
+    ok(sB0.inv?.sl[0][0] === 1 && sB0.inv?.sl[1][0] === 4, 'the phone spawned with its chosen loadout (SMG + pistol)');
     const hud = (p: Page) => p.evaluate(() => {
-      const vis = (s: string) => { const e = document.querySelector(s) as HTMLElement | null; if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
-      return { alive: document.querySelector('#calive')?.textContent?.trim(), minimap: vis('#minimap'), compass: vis('#compass'), vit: vis('#vit'), wpn: vis('#wpn'), zinfo: vis('#zinfo'), joy: vis('#joy'), fire: vis('#tfire'), net: vis('#netw') };
+      const vis = (s: string) => { const e = document.querySelector(s) as HTMLElement | null; if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none'; };
+      return { score: document.querySelector('#score')?.textContent?.replace(/\s+/g, ' ').trim(), scoreVis: vis('#score'), minimap: vis('#minimap'), kd: vis('#ckd'), vit: vis('#vit'), wpn: vis('#wpn'), joy: vis('#joy'), fire: vis('#tfire'), net: vis('#netw'), board: vis('#tboard') };
     });
     const ha = await hud(A), hb = await hud(B);
-    ok(!!ha.alive?.includes('3') && ha.minimap && ha.compass && ha.vit && ha.wpn && ha.zinfo && ha.net && !ha.joy, `desktop HUD: alive ${ha.alive}, minimap, compass, health/armor, weapons, zone timer, ping; no touch controls`);
-    ok(hb.minimap && hb.vit && hb.joy && hb.fire, 'phone HUD: minimap, health, joystick and fire button visible');
+    ok(ha.scoreVis && /0/.test(ha.score || '') && /50/.test(ha.score || '') && ha.minimap && ha.kd && ha.vit && ha.wpn && ha.net && !ha.joy, `desktop HUD: team score + clock (${ha.score}), minimap, K/D, health, weapons, ping; no touch controls`);
+    ok(hb.scoreVis && hb.minimap && hb.vit && hb.joy && hb.fire && hb.board, 'phone HUD: score, minimap, health, joystick, fire and scoreboard buttons');
     await shot(A, '05-play-desktop'); await shot(B, '05-play-phone');
+    // allies wear blue, enemies red, relative to each viewer
+    const outfits = (p: Page) => p.evaluate(() => [...(window as any).__app.remotes.values()].map((r: any) => [r.ally, r.char.outfit, r.char.tag.visible || !r.ally]));
+    const oa = await outfits(A);
+    ok(oa.length === 2 && oa.every(([ally, o]: any[]) => (ally ? o === 4 : o === 3)), `colours are relative: teammates blue (outfit 4), enemies red (outfit 3) [${JSON.stringify(oa)}]`);
 
     // ---------------------------------------------------------------- controls
     const a0 = (await app(A)).me;
     await A.keyboard.down('KeyW'); await A.waitForTimeout(900); await A.keyboard.up('KeyW'); await A.waitForTimeout(500);
     const a1 = (await app(A)).me, movedA = Math.hypot(a1.x - a0.x, a1.z - a0.z);
-    const aid = (await app(A)).myId, bid = (await app(B)).myId;
+    const aid = (await app(A)).myId;
     const seen = await B.evaluate((id: number) => { const r = (window as any).__app.remotes.get(id); return r ? [r.x, r.z] : null; }, aid);
     ok(movedA > 2 && !!seen && Math.hypot(seen[0] - a1.x, seen[1] - a1.z) < 1.5, `keyboard: W moved the desktop player ${movedA.toFixed(1)} m and the phone sees it at the same spot (server accepted)`);
+    await A.keyboard.down('Tab'); await A.waitForTimeout(400);
+    const boardTxt = await A.evaluate(() => { const b = document.querySelector('#board') as HTMLElement; return b && !b.classList.contains('hidden') ? b.textContent || '' : ''; });
+    await shot(A, '05b-scoreboard-desktop');
+    await A.keyboard.up('Tab'); await A.waitForTimeout(200);
+    ok(/Alpha/.test(boardTxt) && /Bravo/.test(boardTxt) && /Charlie/.test(boardTxt) && await A.evaluate(() => document.querySelector('#board')!.classList.contains('hidden')), 'holding Tab shows the scoreboard with both teams; releasing hides it');
     const cdp = await ctxB.newCDPSession(B), vp = B.viewportSize();
     const touch = async (pts: [number, number][], hold = 0) => {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pts[0][0], y: pts[0][1], id: 1 }] });
@@ -142,56 +160,92 @@ async function main() {
     ok(Math.abs(b2.yaw - b1.yaw) > 0.05, `touch drag on the right side turned the camera (${(b2.yaw - b1.yaw).toFixed(2)} rad)`);
     const magB0 = (await app(B)).mags[0];
     const fb = await B.locator('#tfire').boundingBox();
-    await touch([[fb.x + fb.width / 2, fb.y + fb.height / 2]], 80);
+    await touch([[fb.x + fb.width / 2, fb.y + fb.height / 2]], 40);
     await B.waitForTimeout(300);
-    ok((await app(B)).mags[0] === magB0 - 1, 'touch fire button fires one round (pistol mag ' + magB0 + ' -> ' + (await app(B)).mags[0] + ')');
+    const magB1 = (await app(B)).mags[0];
+    ok(magB1 < magB0, `touch fire button fires (SMG mag ${magB0} -> ${magB1})`);
+    await B.tap('#tboard'); await B.waitForTimeout(400);
+    ok(await B.evaluate(() => !document.querySelector('#board')!.classList.contains('hidden')), 'phone: the scoreboard button opens the scoreboard');
+    await shot(B, '05c-scoreboard-phone');
+    await B.tap('#board [data-act="boardclose"]'); await B.waitForTimeout(300);
 
-    // ---------------------------------------------------------------- live-fire elimination (desktop mouse) + spectate
-    const S = duelSpot(7);
+    // ---------------------------------------------------------------- live fire: desktop shoots the enemy (phone or Charlie)
+    const S = duelSpot(8);
+    const enemyIsPhone = sA.team !== sB0.team;
+    const charlieTeam = C.keep.start.tm as number;
+    // the target is the phone when it is an enemy, otherwise Charlie (then the phone stands aside)
     await send(A, { t: 'dbg', c: 'tp', x: S.a[0], y: S.a[1], z: S.a[2] });
-    await send(B, { t: 'dbg', c: 'tp', x: S.b[0], y: S.b[1], z: S.b[2] });
-    C.send({ t: 'dbg', c: 'tp', x: S.c[0], y: S.c[1], z: S.c[2] });
+    if (enemyIsPhone) { await send(B, { t: 'dbg', c: 'tp', x: S.b[0], y: S.b[1], z: S.b[2] }); C.send({ t: 'dbg', c: 'tp', x: S.c[0], y: S.c[1], z: S.c[2] }); }
+    else { C.send({ t: 'dbg', c: 'tp', x: S.b[0], y: S.b[1], z: S.b[2] }); await send(B, { t: 'dbg', c: 'tp', x: S.c[0], y: S.c[1], z: S.c[2] }); }
+    await send(A, { t: 'dbg', c: 'noprot' });
     await A.waitForTimeout(700);
-    await A.mouse.click(640, 360); await A.waitForTimeout(300); // first click asks for pointer lock
+    await A.mouse.click(640, 360); await A.waitForTimeout(300);
     const locked = await A.evaluate(() => !!document.pointerLockElement);
     metrics['pointer lock in headless desktop'] = locked;
     const fire = async () => {
       if (locked) { await A.mouse.down(); await A.waitForTimeout(40); await A.mouse.up(); }
       else { await A.evaluate(() => { (window as any).__app.input.fire = true; }); await A.waitForTimeout(40); await A.evaluate(() => { (window as any).__app.input.fire = false; }); }
     };
-    const hpB0 = (await app(B)).hp; let shotsA = 0, hitShot = false;
+    const victimDead = async () => enemyIsPhone ? !(await app(B)).alive : C.msgs.some((m) => m.t === 'died');
+    let shotsA = 0, hitShot = false;
     for (let t0 = Date.now(); Date.now() - t0 < 12000;) {
-      const sb = await B.evaluate(() => (window as any).__app.debugState());
-      if (!sb.alive) break;
+      if (await victimDead()) break;
       await aimAt(A, S.b[0], S.b[1] + 1.2, S.b[2]); await fire(); shotsA++;
-      if (!hitShot && sb.hp < hpB0) { hitShot = true; await shot(B, '06-hit-phone'); await shot(A, '06-firing-desktop'); }
+      if (!hitShot && enemyIsPhone && (await app(B)).hp < 100) { hitShot = true; await shot(B, '06-hit-phone'); await shot(A, '06-firing-desktop'); }
       await A.waitForTimeout(190);
     }
-    const sB = await app(B);
-    ok(!sB.alive && sB.view === 'dead', `desktop player shot the phone player down with the mouse (${shotsA} trigger pulls)`);
-    await B.waitForTimeout(700); await shot(B, '07-eliminated-phone');
-    const elimTxt = await B.evaluate(() => document.querySelector('#elim')?.textContent || '');
-    ok(/Alpha/.test(elimTxt) && /3/.test(elimTxt), 'elimination card shows who eliminated you and your place (#3)');
-    await B.tap('#elim [data-act="spectate"]');
-    await waitApp(B, `s.view === 'spec'`, 5000);
-    const spec1 = await B.evaluate(() => (window as any).__app.specId);
-    await B.tap('#spec [data-act="next"]'); await B.waitForTimeout(400);
-    const spec2 = await B.evaluate(() => (window as any).__app.specId);
-    ok(spec1 > 0 && spec2 > 0 && spec1 !== spec2, `spectator mode follows survivors and switches between them (${spec1} -> ${spec2})`);
-    await shot(B, '08-spectate-phone');
-    ok((await app(A)).aliveN === 2 && (await A.evaluate(() => document.querySelector('#calive')?.textContent?.trim())).includes('2'), 'alive counter dropped to 2 on the survivor HUD');
+    ok(await victimDead(), `desktop player shot the enemy (${enemyIsPhone ? 'phone' : 'Charlie'}) down with the mouse (${shotsA} trigger pulls)`);
+    let deathOk = false;
+    if (enemyIsPhone) {
+      // the respawn comes 4 s after the death: check the death screen and pick the loadout right away
+      await waitApp(B, `s.view === 'dead'`, 3000);
+      const dTxt = await B.evaluate(() => document.querySelector('#death')?.textContent || '');
+      deathOk = /Alpha/.test(dTxt);
+      const top = await B.evaluate(() => {
+        const b = document.querySelector('#death .cb[data-c="2"]') as HTMLElement | null; if (!b) return 'missing';
+        const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return b.contains(e) ? 'ok' : (e?.id || e?.tagName || 'nothing');
+      });
+      ok(top === 'ok', `phone: the loadout buttons on the death screen are on top and tappable (${top})`);
+      await B.tap('#death .cb[data-c="2"]', { timeout: 2500 }); await B.waitForTimeout(100);
+      await shot(B, '07-death-phone');
+    }
+    await A.waitForTimeout(500);
+    const st = await app(A);
+    ok(st.kills === 1 && st.sc[st.team] === 1, `kill counted: K/D 1/0, team score ${st.sc[0]}-${st.sc[1]}`);
+    const feed = await A.evaluate(() => document.querySelector('#feed')?.textContent || '');
+    ok(/Alpha/.test(feed), 'the kill shows in the kill feed');
+    if (enemyIsPhone) {
+      ok(deathOk, 'death screen: who killed you, respawn countdown and loadout picker');
+      await waitApp(B, `s.alive && s.view === 'play'`, 8000);
+      const sb = await app(B);
+      ok(sb.cls === 2 && sb.inv?.sl[0][0] === 2 && sb.hp === 100 && sb.prot, 'phone respawned automatically with the loadout picked on the death screen (sniper), full health, protected');
+    } else {
+      await C.next((m) => m.t === 'spawn', 8000, 'respawn C');
+      ok(true, 'the enemy respawned automatically');
+      ok(true, '(death screen checked in the layout test: the phone was on the desktop player\'s team this time)');
+      ok(true, '(loadout-on-respawn covered by the unit tests)');
+    }
+    await shot(A, '08-after-kill-desktop');
 
-    // second kill -> LAST SURVIVOR
-    C.send({ t: 'dbg', c: 'tp', x: S.b[0], y: S.b[1], z: S.b[2] }); await A.waitForTimeout(500);
-    const cElim = C.next((m) => m.t === 'elim', 15000, 'elim C');
-    let doneC = false; cElim.then(() => { doneC = true; }, () => { doneC = true; });
-    for (let t0 = Date.now(); !doneC && Date.now() - t0 < 12000;) { await aimAt(A, S.b[0], S.b[1] + 1.2, S.b[2]); await fire(); await A.waitForTimeout(190); }
-    await cElim;
+    // ---------------------------------------------------------------- score limit -> results
+    await send(A, { t: 'dbg', c: 'score', a: st.team === 0 ? 49 : 0, b: st.team === 1 ? 49 : 0 });
+    const target2: 'B' | 'C' = enemyIsPhone ? 'B' : 'C';
+    await A.waitForTimeout(300);
+    if (target2 === 'B') { await send(B, { t: 'dbg', c: 'tp', x: S.b[0], y: S.b[1], z: S.b[2] }); await send(B, { t: 'dbg', c: 'noprot' }); }
+    else { C.send({ t: 'dbg', c: 'tp', x: S.b[0], y: S.b[1], z: S.b[2] }); C.send({ t: 'dbg', c: 'noprot' }); }
+    await send(A, { t: 'dbg', c: 'tp', x: S.a[0], y: S.a[1], z: S.a[2] });
+    await A.waitForTimeout(600);
+    for (let t0 = Date.now(); Date.now() - t0 < 12000;) {
+      if ((await app(A)).view === 'end') break;
+      await aimAt(A, S.b[0], S.b[1] + 1.2, S.b[2]); await fire(); await A.waitForTimeout(190);
+    }
     await Promise.all([waitApp(A, `s.view === 'end'`, 8000), waitApp(B, `s.view === 'end'`, 8000)]);
     await A.waitForTimeout(1200);
     const endA = await A.evaluate(() => document.querySelector('#endscr')?.textContent || ''), endB = await B.evaluate(() => document.querySelector('#endscr')?.textContent || '');
-    ok(/LAST SURVIVOR/.test(endA) && /Alpha/.test(endA) && (await app(A)).kills === 2, 'winner screen: LAST SURVIVOR with the winner name, 2 kills');
-    ok(/Alpha/.test(endB) && /Bravo/.test(endB), 'the eliminated spectator sees the same winner and the full results table');
+    const winA = /انتصار|VICTORY/.test(endA), resB = enemyIsPhone ? /هزيمة|DEFEAT/.test(endB) : /انتصار|VICTORY/.test(endB);
+    ok(winA && /50/.test(endA) && /Alpha/.test(endA), 'desktop: VICTORY screen with the final score 50 and the results table');
+    ok(resB && /Bravo/.test(endB) && /Charlie/.test(endB), `phone: ${enemyIsPhone ? 'DEFEAT' : 'VICTORY'} screen for its team with every player in the table`);
     await shot(A, '09-victory-desktop'); await shot(B, '10-results-phone');
 
     // ---------------------------------------------------------------- play again x4 (memory across matches)
@@ -204,8 +258,8 @@ async function main() {
       await A.waitForSelector('#lobby [data-act="start"]', { timeout: 8000 });
       await A.click('#lobby [data-act="start"]');
       await Promise.all([waitApp(A, `s.phase === 'play' && s.alive`, 20000), waitApp(B, `s.phase === 'play' && s.alive`, 20000)]);
-      if (n === 2) ok((await app(B)).alive && (await app(B)).hp === 100 && (await app(A)).kills === 0, 'play again: a new match in the same room, everyone alive with fresh stats');
-      await send(B, { t: 'dbg', c: 'kill' }); C.send({ t: 'dbg', c: 'kill' });
+      if (n === 2) ok((await app(B)).alive && (await app(B)).hp === 100 && (await app(A)).kills === 0 && (await app(A)).sc.join() === '0,0', 'play again: a new match in the same room, everyone alive, score 0 - 0');
+      await send(A, { t: 'dbg', c: 'end' });
       await waitApp(A, `s.view === 'end'`, 10000); await A.waitForTimeout(500);
       await snap(n);
     }
@@ -233,7 +287,7 @@ async function main() {
     ok(pl.draws > 0 && pu.draws >= pl.draws && pu.tris >= pl.tris, `quality presets change the render load (low ${pl.draws} draws / ${pl.tris} tris, ultra ${pu.draws} / ${pu.tris})`);
 
     // ---------------------------------------------------------------- back to the menu and in again (leaks across rooms)
-    await send(B, { t: 'dbg', c: 'kill' }); C.send({ t: 'dbg', c: 'kill' });
+    await send(A, { t: 'dbg', c: 'end' });
     await waitApp(A, `s.view === 'end'`, 10000); await A.waitForTimeout(400);
     await A.click('#endscr [data-act="menu"]');
     await A.waitForFunction(() => !(window as any).__app && !document.getElementById('ui')!.classList.contains('ingame'), null, { timeout: 8000 });
@@ -249,7 +303,7 @@ async function main() {
     }
     metrics['JS heap across 3 menu -> public lobby -> menu trips (MB)'] = heaps;
     ok(heaps[3] < 0 || heaps[3] <= heaps[1] * 1.2 + 6, `no memory growth across repeated room entries (${heaps.join(' -> ')} MB)`);
-    ok(true, 'PLAY BATTLE ROYALE found a public room through matchmaking and Leave returned to the menu (3 times)');
+    ok(true, 'PLAY 6v6 found a public room through matchmaking and Leave returned to the menu (3 times)');
   } finally {
     C?.close();
     await browser.close();

@@ -153,7 +153,7 @@ export class Sfx {
     if (flesh) this.noiseHit(t, 0.05, 500, 1, 0.5, 'lowpass', out); else this.noiseHit(t, 0.03, 2600 + Math.random() * 1500, 2, 0.35, 'bandpass', out);
   }
 
-  // ---------------------------------------------------------------- battle royale cues
+  // ---------------------------------------------------------------- match cues
   pickup(kind: number) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

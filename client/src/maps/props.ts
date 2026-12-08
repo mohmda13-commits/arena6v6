@@ -27,7 +27,7 @@ function findBox(c: BuildCtx, x: number, y: number, z: number, mat: string): Box
 }
 
 // ------------------------------------------------------------------ cars
-function wheel(A: Acc, x: number, z: number, R: number, wd: number, squash: number, rimOnly: boolean) {
+export function wheel(A: Acc, x: number, z: number, R: number, wd: number, squash: number, rimOnly: boolean) {
   const tire: FO = { l: L.misc, m: 'r', r: miscUV(MISC.tire), c: rgb(0xffffff, 0.85) };
   A.push(at(x, R * squash, z, 0, 1, squash, 1));
   A.push(rx90());

@@ -72,7 +72,8 @@ export function makeGround(def: MapDef): Ground {
 // ------------------------------------------------------------------ heightfield
 export interface TerrainOut { chunks: Acc[]; outer: Acc }
 export function buildTerrain(c: BuildCtx, g: Ground): TerrainOut {
-  const half = c.def.half, R0 = half + 16, BS = 8, NB = (2 * R0) / BS, fs = c.q.terrainStep, os = c.q.terrainStep === 1 ? 2 : 4;
+  // R0: inner lattice radius, rounded so the 8 m blocks tile it exactly (NB must be an integer for any map half)
+  const half = c.def.half, BS = 8, R0 = Math.ceil((half + 16) / (BS / 2)) * (BS / 2), NB = (2 * R0) / BS, fs = c.q.terrainStep, os = c.q.terrainStep === 1 ? 2 : 4;
   const dirt = c.def.roads.filter((r) => r[4] === 'dirt').map(([x0, z0, x1, z1]) => [Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)]);
   const dirtK = (x: number, z: number) => { let k = 0; for (const [a, b, cc, d] of dirt) { const ox = Math.max(a - x, 0, x - cc), oz = Math.max(b - z, 0, z - d); k = Math.max(k, 1 - smooth(0, 1.4, Math.hypot(ox, oz))); } return k; };
   // heights on the 1 m lattice of the inner area (block vertices and their normal samples are integers)
@@ -328,7 +329,7 @@ function boundary(c: BuildCtx, g: Ground, O: Acc) {
     let prev: V3[] | null = null;
     for (let i = 0; i <= n; i++) {
       const t = (i / n) * len, x = ax + dx * t, z = az + dz * t;
-      if (gapAt(x, z)) { prev = null; continue; }
+      if (gapAt(x, z) || c.probe.hit(x - 0.1, g.h(x, z) + 0.3, z - 0.1, x + 0.1, g.h(x, z) + 2.5, z + 0.1)) { prev = null; continue; } // road gap / a wall already closes the edge
       const A = c.main.at(Math.max(-sb, Math.min(sb, x)), Math.max(-sb, Math.min(sb, z))), y = g.h(x, z);
       const lean = H(x, z, 1) < 0.08 ? 0.25 : 0, lx = -dz * lean, lz = dx * lean;
       const top: V3 = [x + lx, y + 1.35, z + lz];

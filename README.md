@@ -1,13 +1,15 @@
-# ARENA — LAST SURVIVOR (v4)
+# ARENA 6v6 (v5)
 
-Online mini battle royale in the browser: up to **12 real players**, **no bots, no teams**, one life, a shrinking
-safe zone, ground loot in five rarity tiers, last one standing wins (5–8 minute matches).
+Online team deathmatch in the browser: **6 vs 6 real players**, **no bots**, one map (**Old Souq**), respawns,
+first team to **50 kills** or the higher score after **10 minutes** wins. Join in progress, four loadouts,
+health regeneration, spawn protection, assists and a radar sweep after a 4-kill streak.
 Three.js + TypeScript + Vite on the client; Cloudflare Workers + Durable Objects + WebSockets on the server
 (one Durable Object = one isolated room). Arabic-first UI with English.
 
-**اللعبة:** باتل رويال فردي أونلاين لحتى 12 لاعبًا حقيقيًا (لاعبان على الأقل للبدء)، بلا بوتات وبلا فرق، حياة واحدة
-بلا إحياء، منطقة آمنة تتقلص على مراحل، غنائم بدرجات ندرة، وآخر من يبقى حيًا يفوز. غرف خاصة برابط دعوة، مشاهدة بعد
-الإقصاء، وإعادة اتصال خلال 30 ثانية. يعمل على الكمبيوتر (لوحة مفاتيح وماوس) والجوال (تحكم لمس) في Safari وChrome.
+**اللعبة:** قتال فرق أونلاين 6 ضد 6 بلاعبين حقيقيين فقط (بلا بوتات) على خريطة واحدة «السوق القديم». تموت وترجع
+بعد 4 ثوانٍ، أول فريق يصل 50 قتلة يفوز أو صاحب النقاط الأعلى بعد 10 دقائق. أربع فئات أسلحة (هجوم، اقتحام، قنّاص،
+مداهمة)، تجدد صحة تلقائي، حماية عند الظهور، مساعدات، ورادار للفريق بعد 4 قتلات متتالية. فريقك أزرق والأعداء
+أحمر. دخول أثناء المباراة، غرف خاصة برابط دعوة، وإعادة اتصال خلال 30 ثانية. يعمل على الكمبيوتر والجوال.
 
 ## Run locally
 ```bash
@@ -24,63 +26,62 @@ Pushing to `main` builds and deploys automatically (`wrangler.toml`: worker `are
 and the deploy needs no environment variables. Manual deploy: `npx wrangler deploy`.
 
 ## How a match works
-1. **Menu:** PLAY BATTLE ROYALE asks `/mm` for an open public room (`pub-1`..`pub-6`, the fullest lobby first), or
-   create a private room and share its link (`?room=CODE`); the host starts it once 2+ players are in.
-2. **Lobby:** real players only. Public rooms count down on their own (30 s, shorter as the lobby fills); a full room
-   (12) starts in 5 s. Nobody can join after the start; participants can reconnect.
-3. **Start:** players are placed on spread-out start points (farthest-point selection) and frozen for 5 s.
-4. **Play:** loot (weapons, ammo, armor vests and plates, bandages, medkits) is rolled on 142 loot spots; better spots
-   (inside key buildings) roll rarer items.
-   The safe zone starts at the whole map and closes in 6 phases (damage outside grows 1 → 25/s).
-5. **Elimination:** one life. Eliminated players see who got them, their place, then can spectate survivors
-   (over-the-shoulder camera); spectators get survivors' health only after they are out.
-6. **End:** the last survivor wins (players eliminated in the same tick share the place) → LAST SURVIVOR screen,
-   results table (place, kills, damage, survival time, accuracy) → play again in the same room or back to the menu.
+1. **Menu:** PLAY 6v6 asks `/mm` for a public room (`pub-1`..`pub-6`): a running match with a free slot first
+   (join in progress), else the fullest lobby. Or create a private room and share its link (`?room=CODE`).
+2. **Lobby:** two team columns; players can switch team while there is room (max 6 per team) and pick a loadout.
+   Public rooms count down once 2 players wait (15 s, 8 s when busy, 5 s when full); the host starts a private room.
+3. **Start:** each team is placed on its own start area (no line of sight between them) and frozen for 5 s.
+4. **Play:** a kill scores 1 point for the team. Dead players respawn after 4 s on the safest respawn point
+   (away from living enemies and out of their sight), with 2 s of protection that ends when they fire. Health
+   regenerates 4.5 s after the last hit. Damage within 10 s before a teammate's kill gives an assist. 4 kills in a
+   row reveal the enemies on the team minimap for 20 s; enemies who fire show for 2.2 s. No friendly fire.
+5. **Join in progress / leave:** newcomers go to the smaller team until less than 1 minute is left; a team with
+   nobody connected for 45 s forfeits.
+6. **End:** score limit or time → VICTORY / DEFEAT / DRAW, table per team (score, kills, deaths, assists, damage),
+   MVP, then the room goes back to its lobby after 15 s for a rematch.
 
 ## Netcode and security
-- The server is authoritative for everything: room state, start points, loot, inventory, ammo, reloads, heals,
-  zone and its timing, damage, eliminations, places and results. The browser only sends intents.
-- 20 Hz snapshots (~200–450 bytes for 4–12 players). The client predicts its own movement with the shared physics;
-  the server rejects speed/teleport/fly/wall-clip moves and sends a correction. Remote players are interpolated 110 ms
-  in the past. Shots are raycast on the server with lag compensation (rewind ≤ 300 ms).
-- Idle clients send nothing (input only when it changes, 1 s keep-alive) to keep Durable Object requests low.
-- Flood guard (90 msgs/s), 2 KB message limit, fire-rate limit on a virtual timeline, pickups checked for distance and
-  line of sight, an item can only be taken once. Test hooks exist only when `ARENA_TEST=1` (never in production).
-- Reconnect: a token in sessionStorage; the body stays in the match for 30 s, after that the player is eliminated.
+- The server is authoritative: teams, spawns, inventory, ammo, reloads, damage, regeneration, protection, kills,
+  assists, score, time and results. The browser only sends intents.
+- 20 Hz snapshots (~135 B for 2 players, ~430 B for 12). The client predicts its own movement with the shared
+  physics; the server rejects speed/teleport/fly/wall-clip moves. Remote players are interpolated 110 ms in the past.
+  Shots are raycast on the server with lag compensation (rewind ≤ 300 ms).
+- Flood guard (90 msgs/s), 2 KB message limit, fire-rate limit on a virtual timeline.
+  Test hooks exist only when `ARENA_TEST=1` (never in production).
+- Reconnect: a token in sessionStorage; the player keeps team and stats for 30 s.
+- Known limit: every client receives every player's position (needed for rendering), so a modified client could
+  show all enemies.
 
 ## Tests
 ```bash
-npm run test:unit                      # rules against the Game class with a fake clock (zone, loot, heals, armor, draws…)
-npm run test:online                    # real WebSocket clients vs the Node server: 4/8/12 players, zone sync + damage,
-                                       # simultaneous pickup, gunfire eliminations, spectating, winner, rematch,
-                                       # reconnect/timeout/leave, room isolation, /mm, anti-tamper on a production server
+npm run test:unit                      # TDM rules against the Game class with a fake clock
+npm run test:online                    # real WebSocket clients vs the Node server: 2/6/12 players, gunfire, score,
+                                       # respawn, score limit, rematch, join in progress, reconnect, isolation, /mm
 npx tsx tests/cf-worker.test.ts        # the real Worker + Durable Object in workerd (wrangler dev --local)
-npm run build && npx tsx tests/browser-br.ts out/   # desktop + phone Chromium play full matches through the real UI,
-                                       # quality presets, memory across matches, console errors (screenshots in out/)
-npx tsx tests/browser-layout.ts out/   # HUD/lobby/results layout on 7 device profiles (iPhone SE … iPad, desktop,
-                                       # portrait) with full 12-player rooms, Arabic and English UI
-npx tsx tests/map-check.ts             # map data: free and spread start points, reachable loot, raycast consistency
+npm run build && npx tsx tests/browser-tdm.ts out/  # desktop + phone Chromium play a match through the real UI
+npx tsx tests/browser-layout.ts out/   # HUD/lobby/scoreboard/results layout on 7 device profiles, 12-player rooms
+npx tsx tests/map-check.ts             # map data: start areas, respawns, reachability, sight lines, geometry
 ```
 Dev pages: `play.html?room=test&q=high` (join a room without menus), `preview.html` (map viewer).
 
 ## Structure
 ```
-shared/      br.ts (rules: rarity, ammo, heals, armor, zone phases), protocol.ts, physics.ts (World), weapons.ts, maps/sarab.ts
-server/src   game.ts (authoritative battle royale room), worker.ts (Worker + Durable Object MatchRoom + /mm)
+shared/      tdm.ts (rules, teams, loadouts), protocol.ts, physics.ts (World), weapons.ts, maps/souq.ts
+server/src   game.ts (authoritative TDM room), worker.ts (Worker + Durable Object MatchRoom + /mm)
 server/      dev-node.ts, prod-node.ts, node-rooms.ts (Node.js servers running the same Game)
 client/src   main.ts (splash → intro → menu → room), ui/ (menus, intro, 3D menu background), app.ts (match client),
-             hud.ts + hud.css (HUD, lobby, spectator, results), net.ts, input.ts, loot.ts, zone.ts, effects.ts,
-             audio.ts (synthesized spatial SFX), characters.ts, weapon*.ts, maps/ (procedural Sarab town visuals)
-tests/       br.test.ts, online.test.ts, cf-worker.test.ts, browser-br.ts, browser-layout.ts, map-check.ts, lib/client.ts
+             hud.ts + hud.css (HUD, lobby, scoreboard, results), net.ts, input.ts, effects.ts, audio.ts,
+             characters.ts, weapon*.ts, maps/ (procedural Old Souq visuals)
+tests/       tdm.test.ts, online.test.ts, cf-worker.test.ts, browser-tdm.ts, browser-layout.ts, map-check.ts
 ```
 
 ## Controls
 PC: WASD, mouse to aim, left click to fire, right click to aim down sights, Shift to sprint, C to crouch (slide while
-sprinting), Space to jump, R to reload, 1/2/Q/wheel to switch weapons, E/F to pick up, H to heal (4/5/6 pick one),
-Tab for the bag, M for the map, Esc/P for the menu (sensitivity, graphics, FPS limit).
-Mobile: left joystick (push to the edge to run), drag anywhere on the right to look, fire buttons on both sides,
-buttons for aim, jump, crouch, reload, swap, heal, pick up, bag and map. Sensitivity is adjustable in the settings.
+sprinting), Space to jump, R to reload, 1/2/Q/wheel to switch weapons, hold Tab for the scoreboard,
+Esc/P for the menu (sensitivity, graphics, FPS limit).
+Mobile: left joystick, drag on the right to look, fire buttons on both sides, aim, jump, crouch, reload, swap and
+scoreboard buttons.
 
 ## Graphics
 Quality Low / Medium / High / Ultra (Auto picks from the device and steps down if the frame rate stays low),
-FPS limit 30 / 60 / 90 / 120 / unlimited, dynamic resolution, instanced loot and props, shadows off on Low.
+FPS limit 30 / 60 / 90 / 120 / unlimited, dynamic resolution, shadows off on Low.

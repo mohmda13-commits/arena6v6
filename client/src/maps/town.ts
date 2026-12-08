@@ -13,6 +13,7 @@ import { collectSigns, drawDeco } from './build-deco';
 import { drawProps, setOuterHeight } from './props';
 import { buildTerrain, drawRoads, makeGround } from './terrain';
 import { drawClutter } from './clutter';
+import { drawMarket } from './market';
 
 export interface CullItem { o: THREE.Object3D; x0: number; z0: number; x1: number; z1: number }
 export interface Town {
@@ -41,6 +42,7 @@ export async function buildTown(def: MapDef, ctx: KitCtx, q: QualityPreset): Pro
   drawOpenings(c);
   drawDeco(c);
   drawProps(c);
+  drawMarket(c);
   const outerFlat = new Acc(), outerMain = new Acc();
   drawRoads(c, g, outerFlat, outerMain);
   drawClutter(c, g);

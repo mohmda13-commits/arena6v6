@@ -1,5 +1,5 @@
 // Cloudflare runtime test: runs the real Worker + Durable Object (server/src/worker.ts) in workerd through
-// `wrangler dev --local`, then drives a full battle royale round with real WebSocket test clients
+// `wrangler dev --local`, then drives a full team deathmatch round with real WebSocket test clients
 // (production rules: no test hooks, real-time countdowns). Nothing is deployed and no account is used.
 // Run: npx tsx tests/cf-worker.test.ts            (needs dist/ from `npm run build` for the static assets)
 import { spawn } from 'node:child_process';
@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Client, clients, startPrivate, getJSON, sleep, uid } from './lib/client';
-import { F_ALIVE, F_DC } from '../shared/br';
+import { TDM, F_ALIVE, F_DC } from '../shared/tdm';
 
 const PORT = 8700 + Math.floor(Math.random() * 80);
 let fails = 0, passes = 0;
@@ -32,7 +32,7 @@ async function main() {
     console.log(`workerd ready on :${PORT} after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 
     const page = await fetch(`http://127.0.0.1:${PORT}/`); const html = await page.text();
-    ok(page.ok && html.includes('LAST SURVIVOR'), 'the Worker serves the game page from the static assets');
+    ok(page.ok && html.includes('ARENA 6v6'), 'the Worker serves the game page from the static assets');
     const mm = await getJSON(PORT, '/mm');
     ok(mm.room === 'pub-1' && mm.busy === false && mm.rooms.length === 6, `/mm fans out to the 6 public room Durable Objects and picks ${mm.room}`);
 
@@ -41,7 +41,8 @@ async function main() {
     ok(new Set(cs.map((c) => c.id)).size === 4, 'four separate WebSocket clients joined one Durable Object room');
     const other = await clients(PORT, `cf2-${uid()}`, 2, 1, 'V'); all.push(...other);
     const st = await startPrivate(cs);
-    ok(st.every((s) => s.n === 4), 'host started the match: countdown, start points, GO (real-time, no test hooks)');
+    const team = (c: Client) => c.keep.start.tm as number;
+    ok(st.every((s) => s.pl.length === 4) && cs.filter((c) => team(c) === 0).length === 2, 'host started the match: countdown, 2 v 2 teams, start points, GO (real-time, no test hooks)');
     for (const c of cs) c.snapsSinceMark = 0;
     await sleep(2000);
     const rates = cs.map((c) => c.snapsSinceMark / 2);
@@ -49,7 +50,8 @@ async function main() {
     ok(other.every((c) => c.snaps === 0 && !c.msgs.some((m) => m.t === 'start')), 'a second room (another Durable Object) is untouched by the first');
 
     const late = new Client(PORT, room, 'Late', '', 1); await late.open(); all.push(late);
-    ok((await late.any((m) => m.t === 'reject', 4000, 'reject')).reason === 'started', 'late join is rejected while the match runs');
+    await late.any((m) => m.t === 'spawn', 4000, 'spawn');
+    ok(late.keep.welcome.st === 'play' && late.keep.start.pl.length === 5, 'a late player joins the running match (join in progress)');
 
     // network drop + reconnect with the session token
     const id2 = cs[1].id, tok = cs[1].token; cs[1].kill();
@@ -57,15 +59,20 @@ async function main() {
     const back = new Client(PORT, room, 'W2', tok, 1); await back.open(); all.push(back);
     const w = await back.any((m) => m.t === 'welcome', 4000, 'welcome');
     await back.any((m) => m.t === 'start', 4000, 'resync');
-    ok(w.id === id2 && ((cs[0].entry(id2)?.[6] ?? 0) & F_ALIVE) !== 0, 'a dropped player reconnects to the same body with the saved token');
+    await back.any((m) => m.t === 'spawn', 5000, 'spawn');
+    await sleep(200);
+    ok(w.id === id2 && back.keep.start.tm === team(cs[1]) && ((cs[0].entry(id2)?.[6] ?? 0) & F_ALIVE) !== 0, 'a dropped player reconnects as the same player on the same team');
 
-    // players leave one by one -> last survivor
-    const ends = [cs[0].next((m) => m.t === 'end', 8000, 'end')];
-    for (const c of [back, cs[2], cs[3]]) { c.send({ t: 'leave' }); await sleep(150); }
-    const end = await ends[0];
-    ok(end.win.length === 1 && end.win[0] === cs[0].id && end.r.length === 4, 'when everyone else has left, the remaining player is the LAST SURVIVOR (4 result rows)');
-    const lob = cs[0].next((m) => m.t === 'lobby' && m.st === 'lobby', 8000, 'lobby');
-    cs[0].send({ t: 'again' });
+    // one whole team leaves -> forfeit after the grace period -> results -> play again
+    const t1 = [...cs.filter((c) => c !== cs[1]), back, late].filter((c) => team(c) === 1);
+    const stay = [cs[0], cs[2], cs[3], back, late].find((c) => team(c) === 0)!;
+    const endP = stay.next((m) => m.t === 'end', TDM.FORFEIT_MS + 15000, 'end');
+    for (const c of t1) { c.send({ t: 'leave' }); await sleep(100); }
+    console.log(`  (waiting up to ${TDM.FORFEIT_MS / 1000} s for the forfeit…)`);
+    const end = await endP;
+    ok(end.why === 'forfeit' && end.win === 0 && end.r.length >= 2, `a team with nobody left loses by forfeit (${end.r.length} result rows)`);
+    const lob = stay.next((m) => m.t === 'lobby' && m.st === 'lobby', 20000, 'lobby');
+    for (const c of [cs[0], cs[2], cs[3], back, late]) c.send({ t: 'again' });
     await lob;
     ok(true, 'play again returns the room to its lobby');
   } finally {

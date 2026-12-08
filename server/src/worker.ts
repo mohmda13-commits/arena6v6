@@ -1,17 +1,20 @@
 // Cloudflare Worker entry: static game files (ASSETS), matchmaking (/mm) and one Durable Object per room (/ws).
 import { Game } from './game';
-import { BR } from '../../shared/br';
+import { TDM } from '../../shared/tdm';
 
 export interface Env { MATCH: DurableObjectNamespace; ASSETS: Fetcher }
 
 export const sanitizeRoom = (s: string | null) => (s || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
-export interface RoomStatus { s: string; n: number; max: number; pub: boolean }
-/** choose a public room: the fullest room still waiting for players, else an empty one */
+export interface RoomStatus { s: string; n: number; max: number; pub: boolean; left?: number }
+/** choose a public room: a match in progress with free slots and time left (join right away), else the fullest
+ *  lobby still waiting for players, else an empty one */
 export function chooseRoom(list: { room: string; st: RoomStatus | null }[]): string | null {
-  const open = list.filter((r) => r.st && (r.st.s === 'lobby' || r.st.s === 'countdown') && r.st.n < r.st.max);
-  open.sort((a, b) => b.st!.n - a.st!.n || (a.st!.s === 'countdown' ? -1 : 0) - (b.st!.s === 'countdown' ? -1 : 0));
+  const live = (s: RoomStatus) => (s.s === 'play' || s.s === 'start') && (s.left ?? 0) >= TDM.JOIN_MIN_LEFT_MS;
+  const open = list.filter((r) => r.st && r.st.n < r.st.max && (r.st.s === 'lobby' || r.st.s === 'countdown' || live(r.st)));
+  const rank = (s: RoomStatus) => (live(s) ? 2 : s.s === 'countdown' ? 1 : 0);
+  open.sort((a, b) => (b.st!.n > 0 ? 1 : 0) - (a.st!.n > 0 ? 1 : 0) || rank(b.st!) - rank(a.st!) || b.st!.n - a.st!.n);
   return open[0]?.room ?? null;
 }
 
@@ -27,7 +30,7 @@ export default {
     }
     if (url.pathname === '/mm') {
       // matchmaking: ask every public room for its state (each room is its own Durable Object)
-      const rooms = Array.from({ length: BR.PUBLIC_ROOMS }, (_, i) => 'pub-' + (i + 1));
+      const rooms = Array.from({ length: TDM.PUBLIC_ROOMS }, (_, i) => 'pub-' + (i + 1));
       const list = await Promise.all(rooms.map(async (room) => {
         try {
           const r = await env.MATCH.get(env.MATCH.idFromName(room)).fetch('https://room/status?room=' + room);
@@ -41,7 +44,7 @@ export default {
   },
 };
 
-/** One Durable Object instance = one isolated battle royale room. */
+/** One Durable Object instance = one isolated team deathmatch room. */
 export class MatchRoom {
   game: Game | null = null;
   constructor(private state: DurableObjectState) {}

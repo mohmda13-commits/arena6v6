@@ -10,7 +10,7 @@ import { Menu, sanitizeRoom, type Screen } from './ui/menu';
 import { MenuBackground } from './ui/menubg';
 import { playIntro, type IntroHandle } from './ui/intro';
 import { logoSvg, mapArt } from './ui/art';
-import { getMap } from '../../shared/maps';
+import { getMap, DEFAULT_MAP } from '../../shared/maps';
 import type { GameHandle, Settings } from './game-api';
 
 declare global { interface Window { __app: (App & GameHandle) | null; __ui: unknown } }
@@ -144,7 +144,7 @@ function goFullscreen() {
 let mm: AbortController | null = null;
 let quickRetries = 0;
 
-/** PLAY BATTLE ROYALE: ask the server for an open public room (lobby or countdown, not full) and enter it. */
+/** PLAY 6v6: ask the server for an open public room (a match with free slots, or a lobby) and enter it. */
 function quickPlay(attempt: number) {
   if (app || mm || entering) return;
   unlockAudio(); goFullscreen();
@@ -159,9 +159,9 @@ function quickPlay(attempt: number) {
       const r = await findRoom(ctl.signal);
       if (ctl.signal.aborted) return;
       if (r.room) { mm = null; menu.setBusy(null); enterRoom(r.room, true); return; }
-      // every public arena is mid-match: wait for one to return to its lobby (no bots, ever)
+      // every public arena is full or finishing: wait for a free slot (real players only, no bots)
       if (performance.now() - started > 120_000) { cancel(); menu.toast(tr('كل الساحات العامة مشغولة الآن. جرّب بعد قليل أو أنشئ غرفة خاصة.', 'All public arenas are busy. Try again shortly or create a private room.'), 'err'); return; }
-      menu.setBusy(tr('كل الساحات في مباريات الآن… ننتظر ساحة متاحة', 'All arenas are mid-match… waiting for an open one'), cancel);
+      menu.setBusy(tr('كل الساحات ممتلئة الآن… ننتظر مكاناً شاغراً', 'All arenas are full… waiting for a free slot'), cancel);
       setTimeout(tryOnce, 3000);
     } catch (e) {
       if (ctl.signal.aborted) return;
@@ -214,10 +214,10 @@ function startApp(App: typeof import('./app').App, room: string, quick: boolean,
       exitRoom(a);
       if (quick && quickRetries < 2) { quickPlay(quickRetries + 1); return; } // the room started between /mm and our join
       menu.toast(reason === 'full'
-        ? tr('الغرفة ممتلئة (12 لاعباً).', 'This room is full (12 players).')
+        ? tr('الغرفة ممتلئة (6 ضد 6).', 'This room is full (6v6).')
         : left > 0
-          ? tr(`المباراة في هذه الغرفة جارية. ستعود الغرفة للانتظار خلال ${left} ث تقريباً.`, `A match is running in this room. It reopens in about ${left}s.`)
-          : tr('المباراة في هذه الغرفة بدأت بالفعل. لا يمكن الانضمام أثناء اللعب.', 'The match in this room has already started. You can’t join mid-match.'), 'err');
+          ? tr(`المباراة في هذه الغرفة تنتهي الآن. ستفتح الغرفة من جديد خلال ${left} ث تقريباً.`, `The match in this room is ending. It reopens in about ${left}s.`)
+          : tr('المباراة في هذه الغرفة على وشك الانتهاء. حاول بعد قليل.', 'The match in this room is about to end. Try again shortly.'), 'err');
     };
   } catch (e) {
     console.error('failed to start', e);
@@ -250,8 +250,8 @@ function backToMenu() {
 function showDeploy(room: string, quick: boolean) {
   const d = document.createElement('div'); d.className = 'deploy';
   const title = quick ? tr('جارٍ دخول الساحة', 'Entering the arena') : tr('غرفة خاصة', 'Private room');
-  const sub = quick ? tr('باتل رويال · حتى 12 لاعباً', 'Battle royale · up to 12 players') : `${tr('رمز الغرفة', 'Room code')} · <bdi dir="ltr">${room}</bdi>`;
-  d.innerHTML = `${mapArt(getMap('sarab'), 'dep-art')}<div class="dep-b"><small dir="ltr">DEPLOYING</small><h2>${title}</h2><p>${sub}</p><span class="dep-bar"><i></i></span></div>`;
+  const sub = quick ? tr('قتال فرق · 6 ضد 6', 'Team deathmatch · 6v6') : `${tr('رمز الغرفة', 'Room code')} · <bdi dir="ltr">${room}</bdi>`;
+  d.innerHTML = `${mapArt(getMap(DEFAULT_MAP), 'dep-art')}<div class="dep-b"><small dir="ltr">DEPLOYING</small><h2>${title}</h2><p>${sub}</p><span class="dep-bar"><i></i></span></div>`;
   ui.appendChild(d);
   return d;
 }

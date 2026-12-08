@@ -1,6 +1,6 @@
 {
   "name": "arena6v6",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,8 +13,8 @@
     "test:online": "tsx tests/online.test.ts",
     "package:online": "bash tools/package-online.sh",
     "start": "node release/arena6v6-online/server.cjs",
-    "test": "tsx tests/br.test.ts && tsx tests/online.test.ts",
-    "test:unit": "tsx tests/br.test.ts"
+    "test": "tsx tests/tdm.test.ts && tsx tests/online.test.ts",
+    "test:unit": "tsx tests/tdm.test.ts"
   },
   "dependencies": {
     "three": "^0.187.0"

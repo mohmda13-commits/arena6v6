@@ -30,9 +30,12 @@ export interface MapDef {
   boxes: Box[];
   hills: Hill[];
   channels: Channel[];
-  /** battle royale start points [x, z] (outdoors, spread over the map) */
+  /** team deathmatch respawn points [x, z] spread over the map (standable ground floor / outdoors); the server picks
+   *  the safest one (far from enemies, out of their sight, near teammates) for each respawn */
   spawns: [number, number][];
-  /** loot spots [x, y (floor height), z, tier 0..2] */
+  /** team deathmatch match-start points [x, z, yaw] per team: [team 0 (west), team 1 (east)], 6+ each */
+  teamStart: [number, number, number][][];
+  /** loot spots [x, y (floor height), z, tier 0..2] (unused in team deathmatch: keep empty) */
   loot: [number, number, number, number][];
   /** roads / paths drawn on the ground: [x0, z0, x1, z1, kind] */
   roads: [number, number, number, number, string][];
