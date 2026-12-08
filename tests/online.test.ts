@@ -226,7 +226,8 @@ async function main() {
     pr[0].send({ t: 'go' });
     await Promise.all(starts);
     const sh = await pr[0].any((m) => m.t === 'spawn', 3000, 'spawn');
-    ok(pr[0].keep.inv.inv.cls === CLS_MAX, `an out-of-range class is clamped (cls ${pr[0].keep.inv.inv.cls})`);
+    const iv = await pr[0].any((m) => m.t === 'inv', 3000, 'inv');
+    ok(iv.inv.cls === CLS_MAX, `an out-of-range class is clamped (cls ${iv.inv.cls})`);
     await pr[0].next((m) => m.t === 'snap' && m.ph === 'play', 12000, 'play');
     const corr = pr[0].next((m) => m.t === 'corr', 3000, 'corr').catch(() => null);
     pr[0].send({ t: 'i', x: sh.x + 25, y: sh.y, z: sh.z, yaw: 0, pitch: 0, c: 0 });
