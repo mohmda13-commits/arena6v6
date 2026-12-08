@@ -13,6 +13,13 @@ Open http://localhost:8787 (open a second tab/device to play together).
 Hot-reload dev: `npm run dev` (Vite on :5173 proxies `/ws` to wrangler on :8787).
 Without wrangler: `npm run dev:node` starts the same game server in Node (`server/dev-node.ts`).
 
+## النشر على Cloudflare من GitHub (بدون كمبيوتر)
+1. ادخل dash.cloudflare.com ← **Workers & Pages** ← **Create** ← **Import a repository**.
+2. اربط GitHub واختر هذا المستودع، ثم اترك الإعدادات كما هي (أمر النشر `npx wrangler deploy` يبني اللعبة تلقائياً) واضغط **Deploy**.
+3. بعد اكتمال البناء افتح رابط `workers.dev`. أي تعديل يُرفع للمستودع يُنشر تلقائياً.
+
+لا يحتوي المستودع على أي مفاتيح أو بيانات سرية، ولا يحتاج النشر إلى أي متغيرات بيئة.
+
 ## Deploy
 ```bash
 npx wrangler login     # or export CLOUDFLARE_API_TOKEN=...
