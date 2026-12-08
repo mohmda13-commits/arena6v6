@@ -2,6 +2,10 @@ name = "arena6v6"
 main = "server/src/worker.ts"
 compatibility_date = "2025-04-01"
 
+# Builds the client before every deploy, so `npx wrangler deploy` alone works (also in Cloudflare Workers Builds)
+[build]
+command = "npm run build"
+
 [assets]
 directory = "./dist"
 binding = "ASSETS"
