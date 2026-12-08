@@ -5,14 +5,17 @@ import { getMap } from '../shared/maps';
 import { buildNav, findPath, nearestNode } from '../shared/nav';
 const BASE = process.env.WS || 'ws://127.0.0.1:8787/ws';
 const room = 't' + Date.now().toString(36);
+// PASSIVE=1 (server started with ARENA_TEST=1): bots in the scripted room stand still so the duel is deterministic;
+// bot behaviour is then checked in a second, normal room.
+const PASSIVE = process.env.PASSIVE === '1';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const ok = (c: boolean, msg: string) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fails++; };
 
 class Client {
   ws: WebSocket; id = 0; team = -1; token = ''; roster: any[] = []; snap: any = null; hits = 0; kills = 0; spawn: any = null; msgs = 0; xp: any[] = [];
-  constructor(public name: string, token = '', w = 0) {
-    this.ws = new WebSocket(`${BASE}?room=${room}&map=${process.env.MAP || 'industrial'}`);
+  constructor(public name: string, token = '', w = 0, rm = room) {
+    this.ws = new WebSocket(`${BASE}?room=${rm}&map=${process.env.MAP || 'industrial'}${rm === room && PASSIVE ? '&test=passive' : ''}`);
     this.ws.on('open', () => this.ws.send(JSON.stringify({ t: 'join', name, token, w })));
     this.ws.on('message', (d) => {
       const m = JSON.parse(d.toString()); this.msgs++;
@@ -69,20 +72,21 @@ async function walk(c: Client, tx: number, tz: number) {
   return false;
 }
 // nearest nav node that can be walked to in a straight line (spawns often have cover right in front)
-function reachableNode(x: number, y: number, z: number) {
+function reachableNode(x: number, y: number, z: number, to: number) {
   const order = nav.map((n, i) => [Math.hypot(n.x - x, n.z - z), i]).sort((a, b) => a[0] - b[0]);
   for (const [d, i] of order.slice(0, 12)) {
     const ux = (nav[i].x - x) / (d || 1), uz = (nav[i].z - z) / (d || 1), px = -uz * 0.45, pz = ux * 0.45;
-    if ([-1, 0, 1].every((o) => world.raycast(x + px * o, y + 0.6, z + pz * o, ux, 0, uz, d + 0.4) >= d)) return i;
+    if ([-1, 0, 1].every((o) => world.raycast(x + px * o, y + 0.6, z + pz * o, ux, 0, uz, d + 0.4) >= d) && findPath(nav, i, to).length) return i;
   }
   return nearestNode(nav, x, z);
 }
 async function route(c: Client, node: number) {
   for (let k = 0; k < 4; k++) {
     while (!c.me()[7]) await sleep(100);
-    const p = c.me(), path = findPath(nav, reachableNode(p[1], p[2], p[3]), node);
+    const p = c.me(), path = findPath(nav, reachableNode(p[1], p[2], p[3], node), node);
     let okp = path.length > 0;
-    for (const n of path) { if (!okp) break; okp = await walk(c, nav[n].x, nav[n].z); }
+    for (const n of path) { if (!okp) break; okp = await walk(c, nav[n].x, nav[n].z); if (!okp && process.env.DBG) console.log('  walk fail', c.name, 'at', c.me().slice(1, 4), '-> node', nav[n].x, nav[n].z, 'corr', (c as any).corr, 'alive', c.me()[7]); }
+    if (process.env.DBG) console.log('  route', c.name, 'path', path.length, 'ok', okp);
     if (okp && c.me()[7]) return true;
   }
   return false;
@@ -92,7 +96,11 @@ const sp = getMap(MAP).spawns.flat();
 let best = [0, 0], bestScore = -1;
 for (let i = 0; i < nav.length; i++) for (const j of nav[i].n) {
   const A = nav[i], B = nav[j];
-  if (Math.hypot(A.x - B.x, A.z - B.z) > 2.6) continue;
+  const dd = Math.hypot(A.x - B.x, A.z - B.z); if (dd > 2.6) continue;
+  // the shot goes from A's eye (1.62) to B's chest (1.1): that line must be clear too, not just the walking line
+  const ry = (1.1 - 1.62) / dd, rl = Math.hypot(1, ry);
+  if (world.raycast(A.x, 1.62, A.z, (B.x - A.x) / dd / rl, ry / rl, (B.z - A.z) / dd / rl, dd * rl) < dd * rl - 0.3) continue;
+  if (world.raycast(A.x, 1.62, A.z, (B.x - A.x) / dd, 0, (B.z - A.z) / dd, dd) < dd) continue;
   const sc = Math.min(...sp.map(([x, z]) => Math.hypot(A.x - x, A.z - z))) - Math.hypot(A.x, A.z) * 0.2;
   if (sc > bestScore) { bestScore = sc; best = [i, j]; }
 }
@@ -152,15 +160,17 @@ const hum = e.roster.filter((r) => !r.bot);
 ok(e.roster.length === 12 && hum.length === 4, `4 humans + 8 bots (${hum.length})`);
 ok(hum.filter((r) => r.team === 0).length === 2, 'humans balanced 2v2');
 
-// bots are active (moving + shooting)
-const p1 = new Map(a.snap.p.map((p: any) => [p[0], p])); await sleep(2000);
-const moved = a.snap.p.filter((p: any) => { const o: any = p1.get(p[0]); return o && a.roster.find((r) => r.id === p[0])?.bot && Math.hypot(p[1] - o[1], p[3] - o[3]) > 1; }).length;
+// bots are active (moving + shooting) -- in a normal room
+const live = PASSIVE ? new Client('Eve', '', 0, room + 'b') : a;
+if (PASSIVE) { await sleep(800); while (live.snap?.phase !== 'play') await sleep(200); }
+const p1 = new Map(live.snap.p.map((p: any) => [p[0], p])); await sleep(2000);
+const moved = live.snap.p.filter((p: any) => { const o: any = p1.get(p[0]); return o && live.roster.find((r) => r.id === p[0])?.bot && Math.hypot(p[1] - o[1], p[3] - o[3]) > 1; }).length;
 ok(moved >= 4, `bots move around (${moved} moved >1m in 2s)`);
 let shots = 0; const h = (d: any) => { const m = JSON.parse(d.toString()); if (m.t === 'snap') shots += m.ev.filter((x: any) => x[0] === 'f').length; };
-a.ws.on('message', h); await sleep(8000); a.ws.off('message', h);
-ok(shots > 0, `bots fire at enemies (${shots} shots in 8s), score ${a.snap.sc}`);
+live.ws.on('message', h); await sleep(8000); live.ws.off('message', h);
+ok(shots > 0, `bots fire at enemies (${shots} shots in 8s), score ${live.snap.sc}`);
 
-for (const x of [a, b2, c, e]) x.ws.close();
+for (const x of [a, b2, c, e, live]) x.ws.close();
 await sleep(300);
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
 process.exit(fails ? 1 : 0);

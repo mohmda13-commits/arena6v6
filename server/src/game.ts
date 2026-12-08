@@ -17,6 +17,8 @@ export interface GameOptions {
   difficulty?: Difficulty;
   /** match length in seconds */
   duration?: number;
+  /** test rooms only (server started with ARENA_TEST=1): bots keep their slots but stand still and never shoot */
+  passiveBots?: boolean;
 }
 const DIFF = {
   easy: { aim: 2.2, react: [700, 1200], range: 30, cadence: 1.6, turn: 3.5 },
@@ -380,7 +382,7 @@ export class Game {
   }
 
   private botThink(p: Player, dt: number, now: number) {
-    if (!p.alive || this.phase !== 'play') return;
+    if (!p.alive || this.phase !== 'play' || this.opts.passiveBots) return;
     const nav = this.nav, D = this.diff;
     let tgt = p.target ? this.players.get(p.target) : undefined;
     if (tgt && (!tgt.alive || tgt.team === p.team)) { tgt = undefined; p.target = 0; }

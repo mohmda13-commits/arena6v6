@@ -64,7 +64,7 @@ function onSocket(ws: WebSocket, q: URLSearchParams) {
   if (!g) {
     if (rooms.size >= MAX_ROOMS) { ws.close(1013, 'server full'); return; }
     const m = q.get('map') || '';
-    g = new Game(room, { map: MAP_IDS.includes(m) ? m : 'industrial', rotate: room === 'main' });
+    g = new Game(room, { map: MAP_IDS.includes(m) ? m : 'industrial', rotate: room === 'main', passiveBots: process.env.ARENA_TEST === '1' && q.get('test') === 'passive' });
     rooms.set(room, g);
   }
   const game = g;
