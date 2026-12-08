@@ -274,7 +274,12 @@ export class App implements GameHandle {
     if (this.disposed) return;
     if (s === 'open') this.hud.banner(null);
     else if (s === 'connecting') this.hud.banner(tr('جارٍ الاتصال بالسيرفر…', 'Connecting to the server…'));
-    else if (s === 'reconnecting') this.hud.banner(tr('انقطع الاتصال — جارٍ إعادة الاتصال…', 'Connection lost — reconnecting…'));
+    else if (s === 'reconnecting') {
+      const secs = Math.round(BR.RECONNECT_MS / 1000), playing = this.inMatch && this.alive && (this.phase === 'start' || this.phase === 'play');
+      this.hud.banner(playing
+        ? tr(`انقطع الاتصال — جارٍ إعادة الاتصال… جسدك يبقى في المباراة ${secs} ثانية`, `Connection lost — reconnecting… your body stays in the match for ${secs} s`)
+        : tr('انقطع الاتصال — جارٍ إعادة الاتصال…', 'Connection lost — reconnecting…'));
+    }
     else if (s === 'lost') this.hud.banner(tr('تعذر الوصول إلى السيرفر. تحقق من الإنترنت ثم أعد المحاولة.', 'Cannot reach the server. Check your connection and retry.'), true);
   }
 
