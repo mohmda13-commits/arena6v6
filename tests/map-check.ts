@@ -1,35 +1,44 @@
-// Validates map layouts: npx tsx tests/map-check.ts [mapId...]
-import { MAPS } from '../shared/maps';
-import { World } from '../shared/physics';
-import { buildNav, nearestNode, findPath } from '../shared/nav';
-let fails = 0;
-const ok = (c: boolean, m: string) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-for (const id of process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(MAPS)) {
-  const def = MAPS[id]; const w = new World(def);
-  console.log(`--- ${id}: ${def.boxes.length} boxes, half ${def.half}`);
-  ok(def.boxes.every((b) => b.min.every((v, i) => v < b.max[i])), 'all boxes have min < max');
-  ok(def.boxes.every((b) => b.max[1] <= 30 && b.min[1] >= 0), 'boxes within height 0..30');
-  ok(def.spawns[0].length >= 6 && def.spawns[1].length >= 6, '>= 6 spawns per team');
-  const bad = def.spawns.flat().filter(([x, z]) => w.collidesAt(x, w.groundBelow(x, 50, z) + 0.05, z) || Math.abs(x) > def.half - 1 || Math.abs(z) > def.half - 1);
-  ok(!bad.length, 'spawns are free and inside bounds ' + JSON.stringify(bad));
-  const nav = buildNav(w); const live = nav.filter((n) => n.n.length).length;
-  ok(live > 80, `nav nodes ${live}`);
-  const a = nearestNode(nav, ...def.spawns[0][0]), b = nearestNode(nav, ...def.spawns[1][0]);
-  ok(findPath(nav, a, b).length > 0, 'bots can path from blue spawn to red spawn');
-  // spawn-to-spawn direct line of sight should be blocked
-  let los = 0;
-  for (const [x1, z1] of def.spawns[0]) for (const [x2, z2] of def.spawns[1]) {
-    const dx = x2 - x1, dz = z2 - z1, d = Math.hypot(dx, dz);
-    if (w.raycast(x1, 1.6, z1, dx / d, 0, dz / d, d) >= d - 0.5) los++;
-  }
-  ok(los === 0, `no direct LOS between enemy spawns (${los} open pairs)`);
-  // longest open sightline sample at eye height across map center lines
-  let longest = 0;
-  for (let i = -def.half + 2; i <= def.half - 2; i += 2) for (const [dx, dz] of [[0, 1], [1, 0]]) {
-    const ox = dz ? i : -def.half + 1, oz = dz ? -def.half + 1 : i;
-    longest = Math.max(longest, w.raycast(ox, 1.6, oz, dx, 0, dz, 200));
-  }
-  console.log(`info longest axis-aligned sightline ${longest.toFixed(1)} m`);
+// Static checks of the battle royale map: start points free and spread, loot spots reachable (not inside
+// geometry, standing room above), raycast/grid consistency against a brute-force reference.
+import { getMap } from '../shared/maps';
+import { World, rayBox } from '../shared/physics';
+const def = getMap('sarab'), w = new World(def);
+let fails = 0; const bad = (m: string) => { fails++; console.log('FAIL', m); };
+console.log(`boxes ${def.boxes.length}, deco ${def.deco.length}, loot ${def.loot.length}, spawns ${def.spawns.length}`);
+for (const [x, z] of def.spawns) {
+  const y = w.groundBelow(x, 50, z);
+  if (w.collidesAt(x, y + 0.05, z)) bad(`spawn ${x},${z} inside geometry`);
+  if (Math.abs(x) > def.half - 2 || Math.abs(z) > def.half - 2) bad(`spawn ${x},${z} at the border`);
 }
-console.log(fails ? `${fails} FAILED` : 'ALL MAP CHECKS PASSED');
+let minD = Infinity;
+for (let i = 0; i < def.spawns.length; i++) for (let j = i + 1; j < def.spawns.length; j++) minD = Math.min(minD, Math.hypot(def.spawns[i][0] - def.spawns[j][0], def.spawns[i][1] - def.spawns[j][1]));
+console.log('min distance between start points', minD.toFixed(1));
+if (minD < 12) bad('start points too close');
+for (const [x, y, z] of def.loot) {
+  if (w.collidesAt(x, y + 0.05, z, 0.25, 1.7)) bad(`loot ${x},${y},${z} blocked`);
+  const g = w.groundBelow(x, y + 0.3, z, 0.1);
+  if (Math.abs(g - y) > 0.3) bad(`loot ${x},${y},${z} floating/sunk (ground ${g.toFixed(2)})`);
+}
+// buildings stand on flat ground
+const BLD = new Set(['plaster', 'iwall', 'metal', 'wood', 'floor', 'stairs', 'mstairs', 'catwalk', 'column', 'roof']);
+for (const b of def.boxes) {
+  if (!BLD.has(b.mat) || b.min[1] > 0.05) continue;
+  for (const [x, z] of [[b.min[0], b.min[2]], [b.max[0], b.min[2]], [b.min[0], b.max[2]], [b.max[0], b.max[2]]]) if (Math.abs(w.terrainAt(x, z)) > 0.08) { bad(`${b.mat} at ${x.toFixed(1)},${z.toFixed(1)} on a slope (${w.terrainAt(x, z).toFixed(2)})`); break; }
+}
+// overlapping solid boxes (excluding intentional stacks: one on top of another)
+// raycast grid vs brute force
+let rs = 1; const r = () => ((rs = (rs * 1664525 + 1013904223) >>> 0) / 4294967296);
+let mism = 0;
+for (let i = 0; i < 3000; i++) {
+  const ox = (r() - 0.5) * 150, oz = (r() - 0.5) * 150, oy = 0.5 + r() * 8;
+  let dx = r() - 0.5, dy = (r() - 0.5) * 0.4, dz = r() - 0.5; const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;
+  let best = Math.min(150, w.terrainRay(ox, oy, oz, dx, dy, dz, 150));
+  for (const b of def.boxes) { const t = rayBox(ox, oy, oz, dx, dy, dz, b.min[0], b.min[1], b.min[2], b.max[0], b.max[1], b.max[2]); if (t < best) best = t; }
+  const g = w.raycast(ox, oy, oz, dx, dy, dz, 150);
+  if (Math.abs(g - best) > 1e-6) { mism++; if (mism < 4) console.log('ray mismatch', g, best); }
+}
+if (mism) bad(`${mism} raycast mismatches`);
+const t0 = performance.now(); for (let i = 0; i < 20000; i++) w.raycast((r() - 0.5) * 150, 1.6, (r() - 0.5) * 150, r() - 0.5, 0, r() - 0.5, 150);
+console.log('raycast avg', ((performance.now() - t0) / 20000 * 1000).toFixed(1), 'us');
+console.log(fails ? `MAP CHECK FAILED (${fails})` : 'MAP CHECK PASSED');
 process.exit(fails ? 1 : 0);

@@ -4,9 +4,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { WebSocketServer, WebSocket } from 'ws';
-import { Game } from './src/game';
-import { MAP_IDS } from '../shared/maps';
+import { WebSocketServer } from 'ws';
+import { Rooms } from './node-rooms';
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -29,13 +28,13 @@ function load(dir: string, base = '') {
 if (!fs.existsSync(path.join(PUBLIC, 'index.html'))) { console.error('public/index.html not found in ' + PUBLIC); process.exit(1); }
 load(PUBLIC);
 
-const rooms = new Map<string, Game>();
+const rooms = new Rooms(MAX_ROOMS);
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || '/', 'http://x');
+  if (url.pathname === '/mm') return rooms.mm(res);
   if (url.pathname === '/health') {
-    let players = 0; for (const g of rooms.values()) players += g.humans().length;
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    res.end(JSON.stringify({ ok: true, rooms: rooms.size, players, uptime: Math.round(process.uptime()) }));
+    res.end(JSON.stringify({ ok: true, rooms: rooms.rooms.size, players: rooms.players(), uptime: Math.round(process.uptime()) }));
     return;
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
@@ -51,37 +50,19 @@ const server = http.createServer((req, res) => {
   res.end(req.method === 'HEAD' ? undefined : gzip ? f.gz : f.body);
 });
 
-// ---- realtime: one Game per room (same authoritative code as the Cloudflare Durable Object) ----
+// ---- realtime: one isolated Game per room (same authoritative code as the Cloudflare Durable Object) ----
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024, perMessageDeflate: false });
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url || '/', 'http://x');
   if (url.pathname !== '/ws') { socket.destroy(); return; }
-  wss.handleUpgrade(req, socket, head, (ws) => onSocket(ws, url.searchParams));
+  wss.handleUpgrade(req, socket, head, (ws) => rooms.socket(ws, req));
 });
-function onSocket(ws: WebSocket, q: URLSearchParams) {
-  const room = (q.get('room') || 'main').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'main';
-  let g = rooms.get(room);
-  if (!g) {
-    if (rooms.size >= MAX_ROOMS) { ws.close(1013, 'server full'); return; }
-    const m = q.get('map') || '';
-    g = new Game(room, { map: MAP_IDS.includes(m) ? m : 'industrial', rotate: room === 'main', passiveBots: process.env.ARENA_TEST === '1' && q.get('test') === 'passive' });
-    rooms.set(room, g);
-  }
-  const game = g;
-  const conn = { send: (s: string) => { if (ws.readyState === 1) ws.send(s); }, close: () => ws.close() };
-  const onMsg = game.connect(conn);
-  (ws as any).alive = true;
-  ws.on('pong', () => ((ws as any).alive = true));
-  ws.on('message', (d, isBinary) => { if (!isBinary) try { onMsg(d.toString()); } catch (e) { console.warn('bad message', e); } });
-  ws.on('close', () => game.disconnect(conn));
-  ws.on('error', () => game.disconnect(conn));
-}
-// drop dead sockets (phones that lost signal) and remove empty rooms
+// drop dead sockets (phones that lost signal) and remove idle rooms
 setInterval(() => {
-  for (const ws of wss.clients) { if (!(ws as any).alive) { ws.terminate(); continue; } (ws as any).alive = false; try { ws.ping(); } catch { /* */ } }
-  for (const [id, g] of rooms) if (!g.humans().length) { g.stop(); rooms.delete(id); }
+  for (const ws of wss.clients) { const w = ws as unknown as { alive: boolean }; if (!w.alive) { ws.terminate(); continue; } w.alive = false; try { ws.ping(); } catch { /* */ } }
+  rooms.sweep();
 }, 30000);
 
-server.listen(PORT, HOST, () => console.log(`ARENA 6v6 online server: http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  (game socket /ws, health /health)`));
-const shutdown = () => { console.log('shutting down'); for (const g of rooms.values()) g.stop(); wss.close(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000); };
+server.listen(PORT, HOST, () => console.log(`ARENA — LAST SURVIVOR server: http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}  (game socket /ws, health /health)`));
+const shutdown = () => { console.log('shutting down'); rooms.stopAll(); wss.close(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000); };
 process.on('SIGTERM', shutdown); process.on('SIGINT', shutdown);
