@@ -31,7 +31,7 @@ const info = document.getElementById('i') as HTMLElement;
 
 (async () => {
   const t0 = performance.now();
-  const map = await loadMap(def, scene, renderer, quality);
+  let map = await loadMap(def, scene, renderer, quality);
   const buildMs = Math.round(performance.now() - t0);
   renderer.toneMappingExposure = def.theme.exposure;
   if (q.get('boxes')) {
@@ -50,8 +50,16 @@ const info = document.getElementById('i') as HTMLElement;
     renderer.render(scene, camera);
   };
   const stats = { buildMs, quality, boxes: def.boxes.length, ...lastBuildStats };
+  const mem = () => ({ geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, programs: renderer.info.programs?.length ?? 0 });
   (window as any).__preview = {
-    renderer, scene, camera, map, stats,
+    renderer, scene, camera, stats, get map() { return map; },
+    /** dispose + rebuild (leak check): memory after the first build, after dispose, after the rebuild */
+    reload: async () => {
+      frame(0.016); const a = mem();
+      map.dispose(); renderer.render(scene, camera); const b = mem();
+      const t = performance.now(); map = await loadMap(def, scene, renderer, quality); const ms = Math.round(performance.now() - t);
+      frame(0.016); return { before: a, afterDispose: b, afterReload: mem(), rebuildMs: ms };
+    },
     setCam: (x: number, y: number, z: number, yaw: number, pitch: number) => Object.assign(st, { x, y, z, yaw, pitch }),
     shot: (x: number, y: number, z: number, yaw: number, pitch: number) => {
       Object.assign(st, { x, y, z, yaw, pitch }); frame(0.016); frame(0.016);

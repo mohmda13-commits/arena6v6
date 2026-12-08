@@ -60,7 +60,7 @@ export function makeGround(def: MapDef): Ground {
     const o = m - half, y = terrainHeight(extDef, x, z), wd = -terrainHeight(wadiDef, x, z);
     const keep = (1 - corridor(x, z)) * (1 - smooth(0.2, 1.4, wd));
     const berm = 1.25 * smooth(1.2, 5, o) * (1 - 0.6 * smooth(6, 16, o));
-    const dunes = (vnoise(x, z, 41, 1) * 0.6 + vnoise(x, z, 15, 2) * 0.4) * 8 * smooth(8, 80, o);
+    const dunes = (vnoise(x, z, 47, 1) * 0.75 + vnoise(x, z, 23, 2) * 0.25) * 9 * smooth(8, 80, o);
     let me = 0;
     for (const s of mesas) { const d = Math.hypot(x - s.x, z - s.z); if (d < s.r) { const k = smooth(s.r, s.r * 0.62, d); me = Math.max(me, s.h * k * (0.9 + 0.1 * smooth(s.r * 0.62, 0, d)) + (vnoise(x, z, 11, 7) - 0.5) * 2.5 * k); } }
     return y + (berm + dunes) * keep + me * (1 - corridor(x, z));
@@ -74,6 +74,13 @@ export function buildTerrain(c: BuildCtx, g: Ground): TerrainOut {
   const half = c.def.half, R0 = half + 16, BS = 8, NB = (2 * R0) / BS, fs = c.q.terrainStep, os = c.q.terrainStep === 1 ? 2 : 4;
   const dirt = c.def.roads.filter((r) => r[4] === 'dirt').map(([x0, z0, x1, z1]) => [Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)]);
   const dirtK = (x: number, z: number) => { let k = 0; for (const [a, b, cc, d] of dirt) { const ox = Math.max(a - x, 0, x - cc), oz = Math.max(b - z, 0, z - d); k = Math.max(k, 1 - smooth(0, 1.4, Math.hypot(ox, oz))); } return k; };
+  // heights on the 1 m lattice of the inner area (block vertices and their normal samples are integers)
+  const HN = 2 * R0 + 1, hc = new Float32Array(HN * HN);
+  for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) hc[j * HN + i] = g.h(i - R0, j - R0);
+  const hAt = (x: number, z: number) => {
+    const i = x + R0, j = z + R0;
+    return i >= 0 && j >= 0 && i < HN && j < HN && (i | 0) === i && (j | 0) === j ? hc[j * HN + i] : g.h(x, z);
+  };
   // block steps
   const step = new Int8Array(NB * NB);
   for (let bk = 0; bk < NB; bk++) for (let bi = 0; bi < NB; bi++) {
@@ -82,7 +89,7 @@ export function buildTerrain(c: BuildCtx, g: Ground): TerrainOut {
     let s = outside ? os : 8;
     if (!outside) {
       let flat = true;
-      for (let j = 0; j <= BS && flat; j++) for (let i = 0; i <= BS; i++) if (Math.abs(g.h(x0 + i, z0 + j)) > 1e-3) { flat = false; break; }
+      for (let j = 0; j <= BS && flat; j++) for (let i = 0; i <= BS; i++) if (Math.abs(hAt(x0 + i, z0 + j)) > 1e-3) { flat = false; break; }
       const near = !!c.probe.hit(x0 - 1.4, -1, z0 - 1.4, x0 + BS + 1.4, 1.2, z0 + BS + 1.4, (b) => b.min[1] > 0.4);
       if (!flat || near || dirtK(x0 + 4, z0 + 4) > 0 || dirtK(x0, z0) > 0 || dirtK(x0 + 8, z0 + 8) > 0) s = fs;
     }
@@ -90,7 +97,7 @@ export function buildTerrain(c: BuildCtx, g: Ground): TerrainOut {
   }
   const OS = 8, RR = R0 + 40 * OS;
   const stepAt = (bi: number, bk: number) => (bi < 0 || bk < 0 || bi >= NB || bk >= NB ? OS : step[bk * NB + bi]);
-  const nrm = (x: number, z: number, e: number): V3 => { const gx = (g.h(x + e, z) - g.h(x - e, z)) / (2 * e), gz = (g.h(x, z + e) - g.h(x, z - e)) / (2 * e), il = 1 / Math.hypot(gx, 1, gz); return [-gx * il, il, -gz * il]; };
+  const nrm = (x: number, z: number, e: number): V3 => { const gx = (hAt(x + e, z) - hAt(x - e, z)) / (2 * e), gz = (hAt(x, z + e) - hAt(x, z - e)) / (2 * e), il = 1 / Math.sqrt(gx * gx + 1 + gz * gz); return [-gx * il, il, -gz * il]; };
   const ground = (b: { min: number[] }) => b.min[1] > 0.6;
   const color = (x: number, z: number, y: number, ny: number, ao: boolean): [RGB, number] => {
     const n1 = vnoise(x, z, 9, 3), n2 = vnoise(x, z, 33, 4), n3 = vnoise(x, z, 2.7, 5);
@@ -119,13 +126,13 @@ export function buildTerrain(c: BuildCtx, g: Ground): TerrainOut {
     const base = A.nv;
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
       const x = x0 + i * s, z = z0 + j * s;
-      let y = g.h(x, z);
+      let y = hAt(x, z);
       // stitch edges to coarser neighbours (and the outer ring) by interpolating along the edge
       // (lattice positions are measured from -R0 so every step size lines up across blocks)
       const fix = (ns: number, t: number, at: (u: number) => number) => { if (ns <= s) return; const a = Math.floor(t / ns + 1e-9) * ns, b2 = a + ns; y = at(a) + ((at(b2) - at(a)) * (t - a)) / ns; };
-      if (i === 0) fix(nW, z + R0, (u) => g.h(x, u - R0)); if (i === n) fix(nE, z + R0, (u) => g.h(x, u - R0));
-      if (j === 0) fix(nN, x + R0, (u) => g.h(u - R0, z)); if (j === n) fix(nS, x + R0, (u) => g.h(u - R0, z));
-      const nn = nrm(x, z, Math.max(0.5, s / 2)), [col, gr] = color(x, z, y, nn[1], near);
+      if (i === 0) fix(nW, z + R0, (u) => hAt(x, u - R0)); if (i === n) fix(nE, z + R0, (u) => hAt(x, u - R0));
+      if (j === 0) fix(nN, x + R0, (u) => hAt(u - R0, z)); if (j === n) fix(nS, x + R0, (u) => hAt(u - R0, z));
+      const nn = nrm(x, z, Math.max(1, s / 2)), [col, gr] = color(x, z, y, nn[1], near);
       A.layer = Math.round(gr * 255);
       A.v(x, y, z, nn[0], nn[1], nn[2], x / 6, -z / 6, col);
     }
@@ -135,10 +142,14 @@ export function buildTerrain(c: BuildCtx, g: Ground): TerrainOut {
     }
   }
   // outer ring (8 m lattice to the horizon)
-  const O = new Acc(), no = (2 * RR) / OS + 1, ob = O.nv;
+  const O = new Acc(), no = (2 * RR) / OS + 1, ob = O.nv, oh = new Float32Array(no * no);
+  for (let j = 0; j < no; j++) for (let i = 0; i < no; i++) oh[j * no + i] = hAt(-RR + i * OS, -RR + j * OS);
+  const ohAt = (i: number, j: number) => oh[Math.max(0, Math.min(no - 1, j)) * no + Math.max(0, Math.min(no - 1, i))];
   for (let j = 0; j < no; j++) for (let i = 0; i < no; i++) {
-    const x = -RR + i * OS, z = -RR + j * OS, y = g.h(x, z), nn = nrm(x, z, 4), [col, gr] = color(x, z, y, nn[1], false);
-    O.layer = Math.round(gr * 255); O.v(x, y, z, nn[0], nn[1], nn[2], x / 6, -z / 6, col);
+    const x = -RR + i * OS, z = -RR + j * OS, y = oh[j * no + i];
+    const gx = (ohAt(i + 1, j) - ohAt(i - 1, j)) / (2 * OS), gz = (ohAt(i, j + 1) - ohAt(i, j - 1)) / (2 * OS), il = 1 / Math.sqrt(gx * gx + 1 + gz * gz);
+    const [col, gr] = color(x, z, y, il, false);
+    O.layer = Math.round(gr * 255); O.v(x, y, z, -gx * il, il, -gz * il, x / 6, -z / 6, col);
   }
   for (let j = 0; j < no - 1; j++) for (let i = 0; i < no - 1; i++) {
     const x = -RR + i * OS, z = -RR + j * OS;

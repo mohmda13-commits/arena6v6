@@ -82,7 +82,7 @@ export function disposeDeep(root: THREE.Object3D) {
       if (m.userData?.textures) for (const t of m.userData.textures as THREE.Texture[]) texs.add(t);
       m.dispose();
     }
-    if (o.isLight && o.shadow?.map) { o.shadow.map.dispose(); o.shadow.map = null; }
+    if (o.isLight && o.shadow?.map) { o.shadow.map.depthTexture?.dispose(); o.shadow.map.dispose(); o.shadow.map = null; o.shadow.mapPass?.dispose(); o.shadow.mapPass = null; }
     if (o.isInstancedMesh) o.dispose?.();
   });
   texs.forEach((t) => t.dispose());

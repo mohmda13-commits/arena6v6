@@ -118,22 +118,31 @@ function panel(A: Acc, w: number, h: number, dep: number, rect: [number, number,
   }
 }
 function drawSign(c: BuildCtx, d: Deco) {
-  const [fx, fz] = dirOf(d.r ?? 0, 0, -1), w = d.w ?? 2, h = d.h ?? 0.6, dep = 0.08;
+  const [fx, fz] = dirOf(d.r ?? 0, 0, -1), w = d.w ?? 2, h = d.h ?? 0.6, dep = 0.08, yaw = Math.atan2(fx, fz);
   const rect = d.t ? c.tex.signs.get(d.t) : undefined;
+  // a sign that would sit inside something mounted on the same wall (roll-up drum) moves up above it
+  let sy = d.y;
+  {
+    const ex = Math.abs(Math.cos(yaw)) * w / 2 + Math.abs(fx) * 0.1, ez = Math.abs(Math.sin(yaw)) * w / 2 + Math.abs(fz) * 0.1;
+    for (const o of c.occ) {
+      if (o.y0 === undefined || d.x + ex <= o.x0 || d.x - ex >= o.x1 || d.z + ez <= o.z0 || d.z - ez >= o.z1) continue;
+      if (sy - h / 2 < (o.y1 ?? 99) && sy + h / 2 > o.y0 && (o.y1 ?? 99) + 0.04 + h / 2 - d.y < 0.75) sy = (o.y1 ?? 99) + 0.04 + h / 2;
+    }
+  }
   let g = -1;
-  for (const yy of [d.y - h / 2 + 0.05, d.y, d.y + h / 2 - 0.05]) { const gg = backDist(c, d.x, yy, d.z, fx, fz); if (gg >= 0 && (g < 0 || gg < g)) g = gg; }
+  for (const yy of [sy - h / 2 + 0.05, sy, sy + h / 2 - 0.05]) { const gg = backDist(c, d.x, yy, d.z, fx, fz); if (gg >= 0 && (g < 0 || gg < g)) g = gg; }
   const off = g >= 0 && g < dep / 2 + 0.005 ? dep / 2 + 0.005 - g : 0;
   const A = c.main.at(d.x, d.z), frame: FO = { l: L.steel, c: rgb(0x3a3c3c), s: 1 };
-  A.push(at(d.x + fx * off, d.y, d.z + fz * off, Math.atan2(fx, fz)));
+  A.push(at(d.x + fx * off, sy, d.z + fz * off, yaw));
   panel(A, w, h, dep, rect, false, frame);
   const gap = g < 0 ? -1 : g + off - dep / 2;
   if (gap > 0.015) { // standoff brackets to the wall
     for (const sx of [-0.36, 0.36]) A.box(sx * w - 0.04, -h * 0.3, -dep / 2 - gap - 0.01, sx * w + 0.04, h * 0.3, -dep / 2, frame);
   } else if (gap < 0) { // free standing: posts down to the support below
     for (const sx of [-0.38, 0.38]) {
-      const px = d.x + Math.cos(Math.atan2(fx, fz)) * sx * w - fx * (dep / 2 + 0.05), pz = d.z - Math.sin(Math.atan2(fx, fz)) * sx * w - fz * (dep / 2 + 0.05);
-      const gy = c.probe.groundAt(px, pz, d.y - h / 2, c.T);
-      A.box(sx * w - 0.04, gy - d.y, -dep / 2 - 0.09, sx * w + 0.04, h / 2 - 0.04, -dep / 2 - 0.01, frame);
+      const px = d.x + Math.cos(yaw) * sx * w - fx * (dep / 2 + 0.05), pz = d.z - Math.sin(yaw) * sx * w - fz * (dep / 2 + 0.05);
+      const gy = c.probe.groundAt(px, pz, sy - h / 2, c.T);
+      A.box(sx * w - 0.04, gy - sy, -dep / 2 - 0.09, sx * w + 0.04, h / 2 - 0.04, -dep / 2 - 0.01, frame);
     }
   }
   A.pop();

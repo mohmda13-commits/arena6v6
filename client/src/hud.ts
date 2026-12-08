@@ -75,7 +75,7 @@ function markup() {
 <div id="pick" class="hidden"><button id="tpick" class="pk">${TOUCH ? svg('hand') : '<kbd>E</kbd>'}</button><span class="pn"></span><small class="pr"></small></div>
 <div id="usebar" class="hidden"><span></span><i><b></b></i></div>
 <div id="vit">
-  <div class="bar ap"><span class="lv"></span><i><b></b></i><em>0</em></div>
+  <div class="bar ap none"><span class="lv">${svg('shield')}</span><i><b style="width:0"></b></i><em></em></div>
   <div class="bar hp">${svg('heart', 'hi')}<i><b></b><u></u></i><em>100</em></div>
 </div>
 <div id="heals">${HEALS.map((h, i) => `<button class="heal" data-h="${i}"><span class="hk">${k(String(i + 4))}</span><span class="hn"></span><b>0</b></button>`).join('')}</div>
@@ -359,7 +359,7 @@ export class Hud {
   /** kill feed: killer/victim names (already plain text), cause 0 gun / 1 zone / 2 left */
   feed(killer: string, victim: string, head: boolean, weapon: number, cause: number, mine: boolean) {
     const el = document.createElement('div'); if (mine) el.className = 'mine';
-    if (cause === 0 && killer) el.innerHTML = `<span class="k">${esc(killer)}</span>${icon(WEAPONS[weapon]?.id ?? 'ar')}${head ? svg('skull', 'hs') : ''}<span class="v">${esc(victim)}</span>`;
+    if (cause === 0 && killer) el.innerHTML = `<bdi class="k">${esc(killer)}</bdi>${icon(WEAPONS[weapon]?.id ?? 'ar')}${head ? svg('skull', 'hs') : ''}<bdi class="v">${esc(victim)}</bdi>`;
     else if (cause === 1) el.innerHTML = `${svg('zone', 'zc')}<span class="v">${esc(victim)}</span><small>${tr('سقط في المنطقة', 'lost to the zone')}</small>`;
     else el.innerHTML = `<span class="v">${esc(victim)}</span><small>${tr('غادر المباراة', 'left the match')}</small>`;
     const f = this.$('feed'); f.prepend(el); while (f.children.length > 5) f.lastChild!.remove();
@@ -488,7 +488,7 @@ export class Hud {
     const isHost = !v.pub && v.host === v.me, n = v.pl.length, need = Math.max(0, v.min - n);
     const slots = Array.from({ length: v.max }, (_, i) => {
       const p = v.pl[i];
-      return p ? `<li class="${p.id === v.me ? 'me' : ''}">${p.id === v.host && !v.pub ? svg('crown', 'cr') : svg('man')}<span>${esc(p.name)}</span>${p.id === v.me ? `<em>${tr('أنت', 'you')}</em>` : ''}</li>` : `<li class="free">${tr('بانتظار لاعب…', 'Waiting…')}</li>`;
+      return p ? `<li class="${p.id === v.me ? 'me' : ''}">${p.id === v.host && !v.pub ? svg('crown', 'cr') : svg('man')}<span dir="auto">${esc(p.name)}</span>${p.id === v.me ? `<em>${tr('أنت', 'you')}</em>` : ''}</li>` : `<li class="free">${tr('بانتظار لاعب…', 'Waiting…')}</li>`;
     }).join('');
     let status: string;
     if (v.st === 'countdown') status = `<div class="cd"><small>${tr('تبدأ المباراة خلال', 'Match starts in')}</small><b>${v.left}</b></div>`;
@@ -532,7 +532,7 @@ export class Hud {
     if (!this.changed('sp', JSON.stringify(v) + isAr())) return;
     el.classList.remove('hidden');
     el.innerHTML = `<button class="sb" data-act="prev">${svg(isAr() ? 'right' : 'left')}</button>
-      <div class="si"><small>${tr('تشاهد', 'Spectating')} ${v.idx + 1}/${v.total}</small><b>${esc(v.name)}</b>
+      <div class="si"><small>${tr('تشاهد', 'Spectating')} ${v.idx + 1}/${v.total}</small><b dir="auto">${esc(v.name)}</b>
         <span class="sv"><i class="sap" style="width:${Math.min(100, v.ap)}%"></i></span><span class="sv"><i class="shp" style="width:${Math.max(0, Math.min(100, v.hp))}%"></i></span></div>
       <button class="sb" data-act="next">${svg(isAr() ? 'left' : 'right')}</button>
       <button class="sm" data-act="menu">${tr('القائمة', 'Menu')}</button>`;
@@ -546,7 +546,7 @@ export class Hud {
     const meWon = v.win.includes(v.me), draw = v.win.length > 1;
     const mine = v.rows.find((r) => r[0] === v.me);
     const winNames = v.win.map((id) => esc(v.names.get(id) ?? '?')).join(' • ');
-    const rows = v.rows.map((r) => `<tr class="${r[0] === v.me ? 'me' : ''}${r[2] === 1 ? ' w' : ''}"><td>#${r[2]}</td><td>${esc(r[1])}</td><td>${r[3]}</td><td>${r[4]}</td><td>${mmss(r[5] / 1000)}</td><td>${r[6]}%</td></tr>`).join('');
+    const rows = v.rows.map((r) => `<tr class="${r[0] === v.me ? 'me' : ''}${r[2] === 1 ? ' w' : ''}"><td>#${r[2]}</td><td><span class="nm" dir="auto">${esc(r[1])}</span></td><td>${r[3]}</td><td>${r[4]}</td><td>${mmss(r[5] / 1000)}</td><td>${r[6]}%</td></tr>`).join('');
     el.innerHTML = `<div class="endbg"></div><div class="ecard2${wasHidden ? ' intro' : ''}">
       <div class="eh"><small>${draw ? tr('تعادل', 'DRAW') : meWon ? tr('انتصار', 'VICTORY') : tr('انتهت المباراة', 'MATCH OVER')}</small>
         <h1 dir="ltr">LAST SURVIVOR</h1><h3>${winNames}</h3>

@@ -215,6 +215,7 @@
 #hud .lpl li{display:flex;align-items:center;gap:7px;min-height:34px;padding:5px 9px;border-radius:7px;background:#ffffff10;font-size:13px;overflow:hidden}
 #hud .lpl li .gl{width:16px;height:16px;opacity:.8}#hud .lpl li .cr{color:var(--acc);opacity:1}
 #hud .lpl li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hud.ar .lpl li span{text-align:right}#hud:not(.ar) .lpl li span{text-align:left}
 #hud .lpl li em{font-style:normal;font-size:10px;color:var(--acc)}
 #hud .lpl li.me{background:rgba(255,176,46,.16);box-shadow:0 0 0 1px rgba(255,176,46,.5) inset}
 #hud .lpl li.free{opacity:.35;font-weight:500;font-size:12px;justify-content:center;border:1px dashed #ffffff30;background:none}
@@ -266,6 +267,7 @@
 #hud th{position:sticky;top:0;background:#16171d;font-size:11px;opacity:.95;font-weight:700}
 #hud td,#hud th{padding:6px 8px;text-align:center;white-space:nowrap}
 #hud td:nth-child(2),#hud th:nth-child(2){text-align:start;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+#hud td .nm{display:block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#hud.ar td .nm{text-align:right}#hud:not(.ar) td .nm{text-align:left}
 #hud tr.me td{background:rgba(255,176,46,.16)}#hud tr.w td:first-child{color:var(--acc)}
 #hud tr:nth-child(even) td{background-color:#ffffff06}
 
@@ -387,6 +389,13 @@
   #hud .linv button{padding:7px 10px;font-size:12px}
   #hud .lcard .wait{padding:9px;font-size:13px}#hud .btn-start{min-height:46px;font-size:16px}
   #hud .lrules span{font-size:10px}
+  #hud .lh h2{font-size:15px;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#hud .lh{min-width:0}#hud .lh>div:first-child{min-width:0}
+  #hud .linv>b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:1.5px}
+  #hud .lcard .cd{display:flex;align-items:center;justify-content:center;gap:10px}#hud .lcard .cd b{font-size:30px}
+  #hud .lleave{min-height:36px}
+}
+@media (max-height:400px) and (min-width:560px){
+  #hud .lcard>.lrules{display:none}#hud .lcard>.lpl{grid-area:1/2/6/3}
 }
 /* short landscape screens: results in two columns: title + your stats + buttons | full standings table */
 @media (max-height:500px) and (min-width:560px){
@@ -394,7 +403,18 @@
   #hud .ecard2>.eh{grid-area:1/1}#hud .ecard2>.estats{grid-area:2/1}#hud .ecard2>.ebtn{grid-area:3/1}#hud .ecard2>.enote{grid-area:4/1;align-self:end;text-align:center}
   #hud .ecard2>.etable{grid-area:1/2/5/3;max-height:100%;min-height:0;align-self:stretch}
   #hud .eh h1{font-size:clamp(24px,4.6vw,38px);letter-spacing:.08em}#hud .eh h3{font-size:17px}#hud .eh small{letter-spacing:3px;font-size:11px}
-  #hud .estats{gap:5px}#hud .estats span{min-width:50px;padding:3px 5px}#hud .estats b{font-size:14px}
+  #hud .estats{gap:4px;flex-wrap:nowrap}#hud .estats span{min-width:0;flex:1 1 0;padding:3px 2px;font-size:9.5px}#hud .estats b{font-size:14px}
+  #hud .eh h1{font-size:clamp(20px,4.2vw,38px);letter-spacing:.04em;white-space:nowrap}
+  #hud .ecard2{overflow:auto}#hud .ecard2>.enote{align-self:start}
+}
+/* very narrow landscape phones (e.g. 568 px): centre health + weapons in the gap between the stick and the right-hand buttons */
+@media (max-height:500px) and (max-width:640px){
+  #hud.is-touch #vit{width:180px;left:calc(50% - 36px)}#hud.is-touch #wpn{left:calc(50% - 36px)}
+  #cmsg,#outz{max-width:236px;white-space:normal;text-align:center;font-size:12px;line-height:1.35;top:58px}#outz{top:124px;padding:4px 10px}
+}
+/* phones: keep centre messages between the minimap column and the counters */
+@media (max-height:500px) and (min-width:641px){
+  #cmsg{max-width:min(56vw,460px);white-space:normal;text-align:center;line-height:1.35}
 }
 /* portrait phones: stack the lobby/results and keep the HUD narrow */
 @media (max-width:520px){

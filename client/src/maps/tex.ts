@@ -794,8 +794,11 @@ function rgbaTex(ctx: KitCtx, s: number, painter: (g: G, s: number, r: R) => voi
   for (let pass = 0; pass < 3; pass++) {
     for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
       const i = (y * s + x) * 4; if (d[i + 3] > 8) continue;
-      let R0 = 0, G0 = 0, B0 = 0, c = 0;
-      for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + ox, Y = y + oy; if (X < 0 || Y < 0 || X >= s || Y >= s) continue; const j = (Y * s + X) * 4; if (d[j + 3] > 8 || (d[j] | d[j + 1] | d[j + 2])) { R0 += d[j]; G0 += d[j + 1]; B0 += d[j + 2]; c++; } }
+      let R0 = 0, G0 = 0, B0 = 0, c = 0, j = 0;
+      if (x + 1 < s) { j = i + 4; if (d[j + 3] > 8 || (d[j] | d[j + 1] | d[j + 2])) { R0 += d[j]; G0 += d[j + 1]; B0 += d[j + 2]; c++; } }
+      if (x > 0) { j = i - 4; if (d[j + 3] > 8 || (d[j] | d[j + 1] | d[j + 2])) { R0 += d[j]; G0 += d[j + 1]; B0 += d[j + 2]; c++; } }
+      if (y + 1 < s) { j = i + s * 4; if (d[j + 3] > 8 || (d[j] | d[j + 1] | d[j + 2])) { R0 += d[j]; G0 += d[j + 1]; B0 += d[j + 2]; c++; } }
+      if (y > 0) { j = i - s * 4; if (d[j + 3] > 8 || (d[j] | d[j + 1] | d[j + 2])) { R0 += d[j]; G0 += d[j + 1]; B0 += d[j + 2]; c++; } }
       if (c) { d[i] = R0 / c; d[i + 1] = G0 / c; d[i + 2] = B0 / c; }
     }
   }
