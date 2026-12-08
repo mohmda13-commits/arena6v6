@@ -1,6 +1,6 @@
 name = "arena6v6"
 main = "server/src/worker.ts"
-compatibility_date = "2024-11-01"
+compatibility_date = "2025-04-01"
 
 [assets]
 directory = "./dist"
@@ -13,4 +13,4 @@ class_name = "MatchRoom"
 
 [[migrations]]
 tag = "v1"
-new_classes = ["MatchRoom"]
+new_sqlite_classes = ["MatchRoom"] # SQLite-backed Durable Objects are available on the Workers Free plan
