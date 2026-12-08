@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { Box, Deco, MapDef } from '../../../shared/maps/types';
 import { type BuildCtx, dirOf, H } from './ctx';
 import { Acc, at, mixc, mulc, rgb, type FO, type RGB, type V3 } from './geo';
-import { AR, L, MISC, miscUV, S, type SignSpec, DEC, decUV } from './tex';
+import { AR, L, MISC, miscUV, S, type SignSpec, DEC, decUV, lineUV } from './tex';
 import { INT_K } from './build-boxes';
 import { decalQuadH } from './decals';
 
@@ -306,9 +306,9 @@ function drawBridge(c: BuildCtx) {
     c.main.at((xa + xb) / 2, 0).box(xa, ty - 0.5, z0 + 0.05, xb, y0, z1 - 0.05, { all: { l: L.concrete, c: rgb(0xa8a296), s: 3 }, py: null });
   }
   // deck markings: dashed centre line + edge lines
-  const D = c.decal.at(cx, 0), ln = decUV(DEC.line);
-  for (let x = x0 + 1; x < x1 - 1.5; x += 4) decalQuadH(D, x + 1.25, 0.012, 0, 2.5, 0.3, ln, rgb(0xffffff, 0.9));
-  for (const z of [z0 + 0.75, z1 - 0.75]) for (let x = x0 + 0.5; x < x1 - 0.5; x += 3) decalQuadH(D, x + 1.5, 0.012, z, 3, 0.2, ln, rgb(0xffffff, 0.8));
+  const D = c.decal.at(cx, 0), ln = lineUV();
+  for (let x = x0 + 1; x < x1 - 1.5; x += 4) decalQuadH(D, x + 1.25, 0.012, 0, 2.5, 0.12, ln, rgb(0xffd890, 0.85));
+  for (const z of [z0 + 0.75, z1 - 0.75]) for (let x = x0 + 0.5; x < x1 - 0.5; x += 3) decalQuadH(D, x + 1.5, 0.012, z, 3, 0.1, ln, rgb(0xffffff, 0.8));
 }
 function drawTarp(c: BuildCtx, d: Deco) {
   const A = c.main.at(d.x, d.z), y = c.T(d.x, d.z), hx = 1.8, hz = 2.0, pole: FO = { l: L.woodfloor, c: rgb(0x7a6048), s: 1 };

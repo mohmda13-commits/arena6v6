@@ -39,6 +39,11 @@ export function decUV(i: number, inset = 0.004): [number, number, number, number
   const cx = i % 4, cy = Math.floor(i / 4);
   return [cx / 4 + inset, 1 - (cy + 1) / 4 + inset, (cx + 1) / 4 - inset, 1 - cy / 4 - inset];
 }
+/** the painted band of the road-line decal (so a quad's full width is paint) */
+export function lineUV(): [number, number, number, number] {
+  const [u0, v0, u1, v1] = decUV(DEC.line), dv = v1 - v0;
+  return [u0, v0 + dv * 0.31, u1, v0 + dv * 0.69];
+}
 // foliage atlas: left half palm frond, right top acacia clump, right bottom dry frond / grass
 export const FOL = { frond: [0, 0, 0.5, 1], clump: [0.5, 0.5, 1, 1], dry: [0.5, 0, 1, 0.5] } as Record<string, [number, number, number, number]>;
 
@@ -203,14 +208,14 @@ P[L.wallpaper] = (g, s, r, k) => {
   const n = 8, w = s / n;
   for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? 'rgba(170,140,95,.16)' : 'rgba(255,250,235,.12)'; g.fillRect(i * w, 0, w, s); g.fillStyle = 'rgba(150,115,70,.25)'; g.fillRect(i * w + w * 0.47, 0, w * 0.06, s); }
   // damask dots
-  g.fillStyle = 'rgba(150,110,70,.2)';
-  for (let i = 0; i < n; i++) for (let j = 0; j < 8; j++) { const x = i * w + w / 2, y = j * (s / 8) + ((i % 2) * s) / 16; g.beginPath(); g.ellipse(x, y, w * 0.18, w * 0.3, 0, 0, 7); g.fill(); }
+  g.fillStyle = 'rgba(150,110,70,.11)';
+  for (let i = 0; i < n; i++) for (let j = 0; j < 8; j++) { const x = i * w + w / 2, y = j * (s / 8) + ((i % 2) * s) / 16; g.beginPath(); g.ellipse(x, y, w * 0.13, w * 0.21, 0, 0, 7); g.fill(); }
   k.over(g, s, k.nz[0], 1, 0.2, 'multiply'); k.over(g, s, k.nz[2], 2, 0.12, 'overlay');
   // seams + peeling strip
   for (let i = 0; i < 2; i++) { const x = (i + 0.5) * (s / 2); g.fillStyle = 'rgba(90,70,45,.35)'; g.fillRect(x, 0, 1.5 * (s / 512), s); }
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     const x = r() * s, y = r() * s, ww = s * (0.04 + r() * 0.06), hh = s * (0.1 + r() * 0.2);
-    wrap(s, x, y, hh, (px, py) => { g.fillStyle = '#d9d3c6'; g.beginPath(); g.moveTo(px, py); g.lineTo(px + ww, py + hh * 0.1); g.lineTo(px + ww * 0.8, py + hh); g.lineTo(px - ww * 0.2, py + hh * 0.8); g.closePath(); g.fill(); g.strokeStyle = 'rgba(80,60,40,.4)'; g.lineWidth = 1; g.stroke(); });
+    wrap(s, x, y, hh, (px, py) => { g.fillStyle = '#c9bfab'; g.beginPath(); g.moveTo(px, py); g.lineTo(px + ww, py + hh * 0.1); g.lineTo(px + ww * 0.8, py + hh); g.lineTo(px - ww * 0.2, py + hh * 0.8); g.closePath(); g.fill(); g.strokeStyle = 'rgba(80,60,40,.4)'; g.lineWidth = 1; g.stroke(); });
   }
   streaks(g, s, 8, (a) => `rgba(120,90,50,${a * 0.3})`, r, 0.5, 14);
 };
@@ -272,7 +277,7 @@ P[L.roof] = (g, s, r, k) => {
   speck(g, s, s * 7, (r) => { const v = 80 + r() * 120; return rgbS(v + 8, v, v - 8, 0.8); }, 0.8, 2.4, r); // gravel
   // membrane seams and repaired patches
   g.fillStyle = 'rgba(30,28,26,.35)'; for (const y of [0.33, 0.83]) g.fillRect(0, y * s, s, 2 * (s / 512));
-  for (let i = 0; i < 3; i++) { const x = r() * s * 0.8, y = r() * s * 0.8, w = s * (0.1 + r() * 0.15), h = s * (0.08 + r() * 0.1); g.fillStyle = 'rgba(40,38,36,.45)'; g.fillRect(x, y, w, h); g.strokeStyle = 'rgba(20,20,20,.4)'; g.strokeRect(x, y, w, h); }
+  for (let i = 0; i < 1; i++) { const x = r() * s * 0.8, y = r() * s * 0.8, w = s * (0.1 + r() * 0.15), h = s * (0.08 + r() * 0.1); g.fillStyle = 'rgba(40,38,36,.2)'; g.fillRect(x, y, w, h); g.strokeStyle = 'rgba(20,20,20,.4)'; g.strokeRect(x, y, w, h); }
   softBlobs(g, s, '200,190,170', 8, s / 10, s / 4, 0.18, r); // dust
 };
 P[L.corrugated] = (g, s, r, k) => {
@@ -409,20 +414,18 @@ P[L.asphalt] = (g, s, r, k) => {
   fill(g, s, '#5d5c5a');
   k.over(g, s, k.nz[0], 1, 0.3, 'multiply'); k.over(g, s, k.nz[1], 2, 0.25, 'overlay');
   speck(g, s, s * 9, (r) => { const v = 60 + r() * 130; return rgbS(v, v, v - 4, 0.55); }, 0.6, 1.8, r);
-  // patches
-  for (let i = 0; i < 3; i++) { const x = r() * s, y = r() * s, w = s * (0.1 + r() * 0.18), h = s * (0.08 + r() * 0.14); wrap(s, x, y, Math.max(w, h), (px, py) => { g.fillStyle = 'rgba(35,35,35,.45)'; g.fillRect(px, py, w, h); g.strokeStyle = 'rgba(20,20,20,.5)'; g.lineWidth = 2; g.strokeRect(px, py, w, h); }); }
   softBlobs(g, s, '200,185,155', 8, s / 10, s / 4, 0.18, r); // sand dust
   cracks(g, s, 10, 'rgba(25,25,25,.7)', r, 12, 1.4);
 };
 P[L.sand] = (g, s, r, k) => {
-  fill(g, s, '#e2c69c');
-  k.over(g, s, k.nz[0], 1, 0.22, 'multiply'); k.over(g, s, k.nz[1], 2, 0.16, 'overlay');
+  fill(g, s, '#e2c69c'); // low-frequency variation comes from the shader's non-repeating noise
+  k.over(g, s, k.nz[0], 1, 0.06, 'multiply'); k.over(g, s, k.nz[1], 2, 0.1, 'overlay'); k.over(g, s, k.nz[2], 4, 0.08, 'overlay');
   // wind ripples: periodic sine bands (integer frequencies keep the tile seamless)
-  const N = 26, step = s / N;
+  const N = 34, step = s / N;
   for (let i = 0; i < N; i++) {
     const y0 = i * step + r() * step * 0.4, k1 = 1 + Math.floor(r() * 2), k2 = 3 + Math.floor(r() * 3), a1 = step * (0.15 + r() * 0.3), p1 = r() * 6, p2 = r() * 6;
     const yAt = (x: number) => y0 + Math.sin((x / s) * Math.PI * 2 * k1 + p1) * a1 + Math.sin((x / s) * Math.PI * 2 * k2 + p2) * step * 0.1;
-    for (const [off, col, lw] of [[-step * 0.14, 'rgba(255,246,228,.22)', step * 0.22], [step * 0.14, 'rgba(150,105,60,.16)', step * 0.16]] as const) {
+    for (const [off, col, lw] of [[-step * 0.14, 'rgba(255,246,228,.12)', step * 0.2], [step * 0.14, 'rgba(150,105,60,.08)', step * 0.14]] as const) {
       g.strokeStyle = col; g.lineWidth = lw; g.beginPath();
       for (let x = 0; x <= s; x += s / 48) { const y = yAt(x) + off; x === 0 ? g.moveTo(x, y) : g.lineTo(x, y); }
       g.stroke();
@@ -432,16 +435,16 @@ P[L.sand] = (g, s, r, k) => {
   speck(g, s, s / 5, (r) => { const v = 110 + r() * 80; return rgbS(v, v * 0.82, v * 0.62, 0.85); }, 0.8, 3.5, r);
 };
 P[L.gravel] = (g, s, r, k) => {
-  fill(g, s, '#9c8a72');
-  k.over(g, s, k.nz[1], 2, 0.3, 'multiply');
+  fill(g, s, '#a89680');
+  k.over(g, s, k.nz[1], 2, 0.15, 'multiply');
   // dried mud cracks
   cracks(g, s, 14, 'rgba(70,55,40,.45)', r, 7, 1.2);
   for (let i = 0; i < s * 0.9; i++) {
-    const x = r() * s, y = r() * s, rad = (2 + r() * r() * 9) * (s / 512), v = 100 + r() * 110, tint = r();
+    const x = r() * s, y = r() * s, rad = (1.5 + r() * r() * 6) * (s / 512), v = 95 + r() * 75, tint = r();
     wrap(s, x, y, rad + 2, (X, Y) => {
-      g.fillStyle = 'rgba(40,30,20,.35)'; g.beginPath(); g.ellipse(X + rad * 0.2, Y + rad * 0.25, rad, rad * 0.8, 0, 0, 7); g.fill();
-      g.fillStyle = rgbS(v * (tint < 0.3 ? 0.9 : 1), v * 0.92, v * (tint < 0.3 ? 0.95 : 0.78)); g.beginPath(); g.ellipse(X, Y, rad, rad * 0.78, r() * 3, 0, 7); g.fill();
-      g.fillStyle = 'rgba(255,245,225,.25)'; g.beginPath(); g.ellipse(X - rad * 0.3, Y - rad * 0.3, rad * 0.4, rad * 0.3, 0, 0, 7); g.fill();
+      g.fillStyle = 'rgba(40,30,20,.18)'; g.beginPath(); g.ellipse(X + rad * 0.2, Y + rad * 0.25, rad, rad * 0.8, 0, 0, 7); g.fill();
+      g.fillStyle = rgbS(v * (tint < 0.3 ? 0.9 : 1.02), v * 0.9, v * (tint < 0.3 ? 0.92 : 0.74)); g.beginPath(); g.ellipse(X, Y, rad, rad * (0.6 + r() * 0.3), r() * 3, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,245,225,.1)'; g.beginPath(); g.ellipse(X - rad * 0.3, Y - rad * 0.3, rad * 0.4, rad * 0.3, 0, 0, 7); g.fill();
     });
   }
 };
@@ -463,14 +466,16 @@ P[L.brick] = (g, s, r, k) => {
   softBlobs(g, s, '240,235,220', 5, s / 12, s / 5, 0.2, r); // efflorescence
 };
 P[L.ceiling] = (g, s, r, k) => {
-  fill(g, s, '#e9e5dc');
-  k.over(g, s, k.nz[0], 1, 0.15, 'multiply');
-  for (let i = 0; i < 3; i++) {
-    const x = r() * s, y = r() * s, rad = s * (0.08 + r() * 0.12);
-    wrap(s, x, y, rad, (px, py) => { const gr = g.createRadialGradient(px, py, rad * 0.4, px, py, rad); gr.addColorStop(0, 'rgba(150,110,60,.08)'); gr.addColorStop(0.85, 'rgba(140,95,50,.28)'); gr.addColorStop(1, 'rgba(140,95,50,0)'); g.fillStyle = gr; g.fillRect(px - rad, py - rad, rad * 2, rad * 2); });
+  fill(g, s, '#ebe7de');
+  k.over(g, s, k.nz[0], 1, 0.1, 'multiply'); k.over(g, s, k.nz[2], 3, 0.06, 'overlay');
+  // one faint, irregular water stain (cluster of overlapping soft blobs)
+  const sx = r() * s, sy = r() * s;
+  for (let i = 0; i < 9; i++) {
+    const x = sx + (r() - 0.5) * s * 0.3, y = sy + (r() - 0.5) * s * 0.3, rad = s * (0.03 + r() * 0.06);
+    wrap(s, x, y, rad, (px, py) => { const gr = g.createRadialGradient(px, py, 0, px, py, rad); gr.addColorStop(0, 'rgba(150,118,76,.07)'); gr.addColorStop(0.8, 'rgba(140,105,62,.09)'); gr.addColorStop(1, 'rgba(140,105,62,0)'); g.fillStyle = gr; g.fillRect(px - rad, py - rad, rad * 2, rad * 2); });
   }
-  cracks(g, s, 4, 'rgba(90,80,70,.4)', r, 9, 0.8);
-  softBlobs(g, s, '60,55,50', 6, s / 18, s / 8, 0.1, r);
+  cracks(g, s, 3, 'rgba(90,80,70,.28)', r, 9, 0.8);
+  softBlobs(g, s, '60,55,50', 4, s / 16, s / 7, 0.04, r);
 };
 P[L.dirt] = (g, s, r, k) => {
   fill(g, s, '#a88a66');
@@ -691,15 +696,15 @@ function paintSigns(g: G, s: number, r: R, signs: SignSpec[]): Map<string, [numb
 interface LayerDef { nrm: number; rough: [number, number] }
 const DEFS: Record<number, LayerDef> = {
   [L.plaster]: { nrm: 2.2, rough: [0.92, 0.1] }, [L.plaster2]: { nrm: 2.6, rough: [0.92, 0.1] }, [L.paint]: { nrm: 1.2, rough: [0.82, 0.1] },
-  [L.wallpaper]: { nrm: 1.0, rough: [0.78, 0.1] }, [L.woodfloor]: { nrm: 2.0, rough: [0.62, 0.3] }, [L.tile]: { nrm: 3.0, rough: [0.38, 0.4] },
+  [L.wallpaper]: { nrm: 0.6, rough: [0.78, 0.1] }, [L.woodfloor]: { nrm: 2.0, rough: [0.62, 0.3] }, [L.tile]: { nrm: 3.0, rough: [0.38, 0.4] },
   [L.tile2]: { nrm: 2.6, rough: [0.45, 0.4] }, [L.carpet]: { nrm: 1.6, rough: [1, 0] }, [L.concrete]: { nrm: 2.2, rough: [0.9, 0.15] },
   [L.roof]: { nrm: 3.0, rough: [0.95, 0.05] }, [L.corrugated]: { nrm: 4.0, rough: [0.55, 0.5] }, [L.planks]: { nrm: 2.8, rough: [0.9, 0.1] },
   [L.crate]: { nrm: 2.6, rough: [0.85, 0.1] }, [L.container]: { nrm: 4.0, rough: [0.6, 0.3] }, [L.steel]: { nrm: 1.4, rough: [0.5, 0.4] },
   [L.grating]: { nrm: 4.0, rough: [0.55, 0.3] }, [L.hay]: { nrm: 3.0, rough: [1, 0] }, [L.soil]: { nrm: 3.0, rough: [1, 0] },
   [L.sandbag]: { nrm: 2.4, rough: [1, 0] }, [L.fabric]: { nrm: 1.4, rough: [0.95, 0.05] }, [L.rust]: { nrm: 3.0, rough: [0.85, 0.2] },
   [L.signs]: { nrm: 0.6, rough: [0.7, 0.2] }, [L.misc]: { nrm: 1.2, rough: [0.55, 0.3] }, [L.rock]: { nrm: 3.2, rough: [0.9, 0.15] },
-  [L.bark]: { nrm: 3.5, rough: [0.95, 0.05] }, [L.asphalt]: { nrm: 2.4, rough: [0.88, 0.2] }, [L.sand]: { nrm: 2.6, rough: [1, 0] },
-  [L.gravel]: { nrm: 3.6, rough: [0.9, 0.15] }, [L.paving]: { nrm: 3.0, rough: [0.88, 0.15] }, [L.brick]: { nrm: 3.0, rough: [0.9, 0.1] },
+  [L.bark]: { nrm: 3.5, rough: [0.95, 0.05] }, [L.asphalt]: { nrm: 2.4, rough: [0.88, 0.2] }, [L.sand]: { nrm: 1.8, rough: [1, 0] },
+  [L.gravel]: { nrm: 2.6, rough: [0.9, 0.15] }, [L.paving]: { nrm: 3.0, rough: [0.88, 0.15] }, [L.brick]: { nrm: 3.0, rough: [0.9, 0.1] },
   [L.ceiling]: { nrm: 1.2, rough: [0.9, 0.05] }, [L.dirt]: { nrm: 2.4, rough: [1, 0] }, [L.stone]: { nrm: 3.0, rough: [0.85, 0.2] },
   [L.palm]: { nrm: 3.5, rough: [0.95, 0.05] },
 };
@@ -722,6 +727,10 @@ export async function buildTextures(ctx: KitCtx, def: MapDef, signs: SignSpec[],
   const lum = new Float32Array(s * s), nl = ns > 0 && ns !== s ? new Float32Array(ns * ns) : lum;
   let signRects = new Map<string, [number, number, number, number]>();
   void def;
+  // index helpers for the wrapping Sobel filter (no modulo in the inner loop)
+  const xmA = new Int32Array(Math.max(ns, 1)), xpA = new Int32Array(Math.max(ns, 1));
+  for (let x = 0; x < ns; x++) { xmA[x] = (x - 1 + ns) % ns; xpA[x] = (x + 1) % ns; }
+  const rLut = new Uint8Array(256);
   for (let li = 0; li < n; li++) {
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, s, s);
     const r = rng(1000 + li * 77);
@@ -729,13 +738,14 @@ export async function buildTextures(ctx: KitCtx, def: MapDef, signs: SignSpec[],
     else if (li === L.misc) paintMisc(g, s, r);
     else P[li](g, s, r, kit);
     const d = g.getImageData(0, 0, s, s).data, df = DEFS[li], off = li * s * s * 4;
+    // roughness (alpha) from luminance through a lookup table
+    for (let v = 0; v < 256; v++) rLut[v] = Math.max(8, Math.min(255, Math.round((df.rough[0] + df.rough[1] * (v / 255 - 0.5)) * 255)));
     for (let y = 0; y < s; y++) {
-      const src = y * s * 4, dst = off + (s - 1 - y) * s * 4; // flip rows: canvas top = v 1
-      for (let x = 0; x < s; x++) {
-        const i = src + x * 4, j = dst + x * 4, R0 = d[i], G0 = d[i + 1], B0 = d[i + 2];
-        alb[j] = R0; alb[j + 1] = G0; alb[j + 2] = B0;
-        const l = (R0 * 0.299 + G0 * 0.587 + B0 * 0.114) / 255; lum[(s - 1 - y) * s + x] = l;
-        alb[j + 3] = Math.max(8, Math.min(255, Math.round((df.rough[0] + df.rough[1] * (l - 0.5)) * 255)));
+      const src = y * s * 4, row = (s - 1 - y) * s, dst = off + row * 4; // flip rows: canvas top = v 1
+      for (let x = 0, i = src, j = dst; x < s; x++, i += 4, j += 4) {
+        const R0 = d[i], G0 = d[i + 1], B0 = d[i + 2], lb = (R0 * 77 + G0 * 150 + B0 * 29) >> 8;
+        alb[j] = R0; alb[j + 1] = G0; alb[j + 2] = B0; alb[j + 3] = rLut[lb];
+        lum[row + x] = (R0 * 0.299 + G0 * 0.587 + B0 * 0.114) * (1 / 255);
       }
     }
     if (li === L.misc) { // glass cell: glossy
@@ -747,16 +757,16 @@ export async function buildTextures(ctx: KitCtx, def: MapDef, signs: SignSpec[],
         const f = s / ns;
         for (let y = 0; y < ns; y++) for (let x = 0; x < ns; x++) { let a = 0; for (let q = 0; q < f; q++) for (let p = 0; p < f; p++) a += lum[(y * f + q) * s + x * f + p]; nl[y * ns + x] = a / (f * f); }
       }
-      const st = df.nrm * (ns / 256), no = li * ns * ns * 4;
+      const st = df.nrm * (ns / 256) * 0.25, no = li * ns * ns * 4;
       for (let y = 0; y < ns; y++) {
         const ym = ((y - 1 + ns) % ns) * ns, y0 = y * ns, yp = ((y + 1) % ns) * ns;
-        for (let x = 0; x < ns; x++) {
-          const xm = (x - 1 + ns) % ns, xp = (x + 1) % ns;
+        for (let x = 0, j = no + y0 * 4; x < ns; x++, j += 4) {
+          const xm = xmA[x], xp = xpA[x];
           // rows are already flipped: +y index = +v (up)
           const dx = (nl[ym + xp] + 2 * nl[y0 + xp] + nl[yp + xp]) - (nl[ym + xm] + 2 * nl[y0 + xm] + nl[yp + xm]);
           const dy = (nl[yp + xm] + 2 * nl[yp + x] + nl[yp + xp]) - (nl[ym + xm] + 2 * nl[ym + x] + nl[ym + xp]);
-          let nx = -dx * st * 0.25, ny = -dy * st * 0.25, nz = 1; const il = 1 / Math.hypot(nx, ny, nz); nx *= il; ny *= il; nz *= il;
-          const j = no + (y0 + x) * 4; nrm[j] = (nx * 0.5 + 0.5) * 255; nrm[j + 1] = (ny * 0.5 + 0.5) * 255; nrm[j + 2] = (nz * 0.5 + 0.5) * 255; nrm[j + 3] = 255;
+          const nx = -dx * st, ny = -dy * st, il = 127.5 / Math.sqrt(nx * nx + ny * ny + 1);
+          nrm[j] = nx * il + 127.5; nrm[j + 1] = ny * il + 127.5; nrm[j + 2] = il + 127.5; nrm[j + 3] = 255;
         }
       }
     }
@@ -814,8 +824,17 @@ function paintDecals(g: G, s: number, r: R) {
   cell(DEC.crackB, (x, y) => { crack(x, y, 3); g.strokeStyle = 'rgba(20,18,16,.6)'; g.lineWidth = 2 * k; for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(x + r() * c, y + r() * c); g.lineTo(x + r() * c, y + r() * c); g.stroke(); } });
   cell(DEC.oil, (x, y) => { for (let i = 0; i < 9; i++) { const px = x + c * (0.3 + r() * 0.4), py = y + c * (0.3 + r() * 0.4), rad = c * (0.08 + r() * 0.18); const gr = g.createRadialGradient(px, py, 0, px, py, rad); gr.addColorStop(0, 'rgba(15,13,12,.55)'); gr.addColorStop(0.7, 'rgba(15,13,12,.3)'); gr.addColorStop(1, 'rgba(15,13,12,0)'); g.fillStyle = gr; g.fillRect(px - rad, py - rad, rad * 2, rad * 2); } });
   cell(DEC.sand, (x, y) => {
-    for (let i = 0; i < 26; i++) { const px = x + c * (0.15 + r() * 0.7), py = y + c * (0.2 + r() * 0.6), rad = c * (0.06 + r() * 0.16); const gr = g.createRadialGradient(px, py, 0, px, py, rad); gr.addColorStop(0, 'rgba(222,196,152,.75)'); gr.addColorStop(1, 'rgba(222,196,152,0)'); g.fillStyle = gr; g.fillRect(px - rad, py - rad, rad * 2, rad * 2); }
-    for (let i = 0; i < 300 * k * k + 80; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '170,130,85' : '245,225,190'},.5)`; g.fillRect(x + c * (0.2 + r() * 0.6), y + c * (0.25 + r() * 0.5), 2 * k, 2 * k); }
+    const gs = () => (r() + r() + r()) / 3; // centre-weighted
+    for (let i = 0; i < 34; i++) {
+      const px = x + c * (0.12 + gs() * 0.76), py = y + c * (0.28 + gs() * 0.44), rx = c * (0.07 + r() * 0.16), ry = rx * (0.16 + r() * 0.16);
+      g.save(); g.translate(px, py); g.rotate((r() - 0.5) * 0.25); g.scale(rx, ry);
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, 'rgba(206,178,134,.3)'); gr.addColorStop(1, 'rgba(206,178,134,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore();
+    }
+    for (let i = 0; i < 900 * k * k + 200; i++) {
+      const px = x + c * (0.1 + gs() * 0.8), py = y + c * (0.22 + gs() * 0.56);
+      g.fillStyle = `rgba(${r() < 0.5 ? '150,118,80' : '228,206,166'},${0.25 + r() * 0.3})`; g.fillRect(px, py, (1 + r()) * k, (1 + r()) * k);
+    }
   });
   cell(DEC.blob, (x, y) => { const gr = g.createRadialGradient(x + c / 2, y + c / 2, 0, x + c / 2, y + c / 2, c * 0.48); gr.addColorStop(0, 'rgba(0,0,0,.62)'); gr.addColorStop(0.5, 'rgba(0,0,0,.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x, y, c, c); });
   cell(DEC.blobRect, (x, y) => { // soft rectangle via an offset shadow (ctx.filter is not available everywhere)
@@ -835,7 +854,7 @@ function paintDecals(g: G, s: number, r: R) {
   });
   cell(DEC.holes, (x, y) => { for (let i = 0; i < 12; i++) { const px = x + c * (0.2 + r() * 0.6), py = y + c * (0.2 + r() * 0.6), rad = (3 + r() * 4) * k; g.fillStyle = 'rgba(200,190,175,.6)'; g.beginPath(); g.arc(px, py, rad * 2.2, 0, 7); g.fill(); g.fillStyle = 'rgba(25,22,20,.95)'; g.beginPath(); g.arc(px, py, rad, 0, 7); g.fill(); } });
   cell(DEC.litter, (x, y) => { for (let i = 0; i < 16; i++) { const px = x + c * (0.15 + r() * 0.7), py = y + c * (0.15 + r() * 0.7), w = c * (0.05 + r() * 0.1), h = w * (0.6 + r() * 0.8); g.save(); g.translate(px, py); g.rotate(r() * 6); g.fillStyle = ['rgba(235,228,210,.95)', 'rgba(200,180,140,.95)', 'rgba(150,40,30,.9)', 'rgba(60,90,120,.9)'][i % 4]; g.fillRect(-w / 2, -h / 2, w, h); g.restore(); } });
-  cell(DEC.line, (x, y) => { g.fillStyle = 'rgba(240,238,228,.9)'; g.fillRect(x, y + c * 0.3, c, c * 0.4); g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(0,0,0,${0.3 + r() * 0.7})`; g.beginPath(); g.ellipse(x + r() * c, y + c * (0.3 + r() * 0.4), (4 + r() * 18) * k, (2 + r() * 8) * k, r() * 3, 0, 7); g.fill(); } g.globalCompositeOperation = 'source-over'; });
+  cell(DEC.line, (x, y) => { g.fillStyle = 'rgba(240,238,228,.88)'; g.fillRect(x, y + c * 0.3, c, c * 0.4); g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 34; i++) { g.fillStyle = `rgba(0,0,0,${0.15 + r() * 0.45})`; g.beginPath(); g.ellipse(x + r() * c, y + c * (0.3 + r() * 0.4), (3 + r() * 12) * k, (1.5 + r() * 5) * k, r() * 3, 0, 7); g.fill(); } for (let i = 0; i < 400 * k; i++) { g.fillStyle = `rgba(0,0,0,${0.3 + r() * 0.5})`; g.fillRect(x + r() * c, y + c * (0.3 + r() * 0.4), 1.5 * k, 1.5 * k); } g.globalCompositeOperation = 'source-over'; });
   cell(DEC.stencil, (x, y) => { g.fillStyle = 'rgba(30,30,30,.85)'; g.font = `bold ${c * 0.36}px ${EN_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SARAB', x + c / 2, y + c * 0.42); g.font = `bold ${c * 0.2}px ${AR_FONT}`; g.fillText('سراب', x + c / 2, y + c * 0.75); });
 }
 

@@ -17,14 +17,14 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** interior finish for a building (by its roof box) and floor */
 export function interior(roof: Box | null, y: number, mat = 'plaster'): FO & { ceil: RGB } {
-  if (mat === 'metal') return { l: L.corrugated, c: rgb(0xb9bcbc, INT_K), s: S[L.corrugated], ceil: rgb(0xa9acac, 0.7) };
-  if (mat === 'wood') return { l: L.planks, c: rgb(0xb59775, INT_K), s: S[L.planks], ceil: rgb(0x9a8064, 0.75) };
-  if (!roof) return { l: L.paint, c: rgb(0xdfd9ce, INT_K), s: S[L.paint], ceil: rgb(0xe6e1d6, 0.72) };
+  if (mat === 'metal') return { l: L.corrugated, c: rgb(0xb9bcbc, INT_K), s: S[L.corrugated], ceil: rgb(0xb4b7b7, 0.85) };
+  if (mat === 'wood') return { l: L.planks, c: rgb(0xb59775, INT_K), s: S[L.planks], ceil: rgb(0xa88e70, 0.9) };
+  if (!roof) return { l: L.paint, c: rgb(0xdfd9ce, INT_K), s: S[L.paint], ceil: rgb(0xeeeae2, 0.98) };
   const fl = y > 3 ? 1 : 0, hx = roof.min[0], hz = roof.min[2];
   const col = PAINTS[Math.floor(H(hx, hz, 17 + fl) * PAINTS.length)];
   const span = Math.min(roof.max[0] - roof.min[0], roof.max[2] - roof.min[2]);
   const paper = span < 11 && H(hx, hz, 5 + fl) < 0.5;
-  return { l: paper ? L.wallpaper : L.paint, c: rgb(col, INT_K), s: S[paper ? L.wallpaper : L.paint], ceil: rgb(0xe8e3d8, 0.72) };
+  return { l: paper ? L.wallpaper : L.paint, c: rgb(col, INT_K), s: S[paper ? L.wallpaper : L.paint], ceil: rgb(0xf0ece4, 0.98) };
 }
 
 /** exterior finish of a wall box */
@@ -168,9 +168,8 @@ function drawStairs(c: BuildCtx, b: Box, A: Acc) {
     A.box(x0, y0, z0, x1, y1, z1, { all: side, py: tread }); return;
   }
   const roof = c.probe.roofAbove(cx, y1 - 0.05, cz);
-  const inn = interior(roof, y0 + 0.5);
-  const tread: FO = { l: L.tile2, c: rgb(0xd9d2c4, roof ? INT_K : 1), s: 2 };
-  const side: FO = roof ? { l: inn.l, c: inn.c, s: inn.s, ao: y0 < 0.05 ? 0.2 : 0, aoK: 0.65 } : { l: L.concrete, c: rgb(0xc4beb2), s: 2, ao: 0.4, aoK: 0.6 };
+  const tread: FO = roof ? { l: L.woodfloor, c: rgb(0xa07a58, INT_K), s: 1.2 } : { l: L.tile2, c: rgb(0xd9d2c4), s: 2 };
+  const side: FO = roof ? { l: L.concrete, c: rgb(0xb0a796, INT_K), s: 2, ao: y0 < 0.05 ? 0.25 : 0, aoK: 0.6 } : { l: L.concrete, c: rgb(0xc4beb2), s: 2, ao: 0.4, aoK: 0.6 };
   A.box(x0, y0, z0, x1, y1, z1, { all: side, py: tread });
   // nosing lip around each tread (hidden where it runs into the next step or a wall)
   if (Math.min(x1 - x0, z1 - z0) < 0.7) {
@@ -437,7 +436,7 @@ function drawTires(c: BuildCtx, b: Box) {
     }
   }
 }
-export function tire(A: Acc, x: number, y: number, z: number, R: number, rub: FO, seg = 10) {
+export function tire(A: Acc, x: number, y: number, z: number, R: number, rub: FO, seg = 12) {
   A.cyl(x, y, z, R, R, 0.22, seg, { ...rub, caps: 'none' });
   // top/bottom rings
   for (const [yy, ny] of [[y + 0.22, 1], [y, -1]] as const) {
@@ -445,6 +444,10 @@ export function tire(A: Acc, x: number, y: number, z: number, R: number, rub: FO
     for (let i = 0; i <= seg; i++) { const a = (i / seg) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a); A.v(x + ca * R, yy, z + sa * R, 0, ny, 0, rub.r![0], rub.r![1], rub.c); A.v(x + ca * R * 0.55, yy, z + sa * R * 0.55, 0, ny, 0, rub.r![2], rub.r![3], mulc(rub.c, 0.7)); }
     for (let i = 0; i < seg; i++) { const a = base + i * 2; ny > 0 ? A.q(a, a + 1, a + 3, a + 2) : A.q(a, a + 2, a + 3, a + 1); }
   }
+  // inner wall (facing the hole)
+  const base = A.nv, ri = R * 0.55, ic = mulc(rub.c, 0.55);
+  for (let i = 0; i <= seg; i++) { const a = (i / seg) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a); A.v(x + ca * ri, y, z + sa * ri, -ca, 0, -sa, rub.r![2], rub.r![1], ic); A.v(x + ca * ri, y + 0.22, z + sa * ri, -ca, 0, -sa, rub.r![2], rub.r![3], ic); }
+  for (let i = 0; i < seg; i++) { const a = base + i * 2; A.q(a, a + 2, a + 3, a + 1); }
 }
 function drawDumpster(c: BuildCtx, b: Box, A: Acc) {
   const [x0, y0, z0] = b.min, [x1, y1, z1] = b.max, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, longX = x1 - x0 >= z1 - z0;

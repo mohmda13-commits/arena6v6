@@ -1099,7 +1099,7 @@ export class App implements GameHandle {
       phase: this.phase, view: this.view, alive: this.alive, inMatch: this.inMatch, myId: this.myId, aliveN: this.aliveN, kills: this.myKills,
       hp: this.hp, ap: this.ap, me: { x: this.me.x, y: this.me.y, z: this.me.z, yaw: this.me.yaw }, inv: this.inv, zone: this.zone, cur: this.cur, mags: [...this.mags],
       remotes: this.remotes.size, items: this.loot.items.size, fps: this.fps, quality: this.quality, dynScale: this.dynScale, net: this.net.state, ping: this.net.ping,
-      draws: info.render.calls, tris: info.render.triangles, geos: info.memory.geometries, texs: info.memory.textures, progs: info.programs?.length ?? 0,
+      mapReady: !!this.map, draws: info.render.calls, tris: info.render.triangles, geos: info.memory.geometries, texs: info.memory.textures, progs: info.programs?.length ?? 0,
     };
   }
 

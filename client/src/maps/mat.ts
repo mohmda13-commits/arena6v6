@@ -15,6 +15,13 @@ mat3 arrTangentFrame(vec3 eye_pos, vec3 surf_norm, vec2 uv) {
   return mat3(T * scale, B * scale, N);
 }`;
 
+// cheap value noise for the terrain's anti-tiling blend and macro variation
+const NOISE = `
+float arrHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float arrNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(arrHash(i), arrHash(i + vec2(1.0, 0.0)), f.x), mix(arrHash(i + vec2(0.0, 1.0)), arrHash(i + vec2(1.0, 1.0)), f.x), f.y); }
+const mat2 ARR_ROT = mat2(0.8, 0.6, -0.6, 0.8);`;
+
 export type ArrKind = 'main' | 'flat' | 'terrain';
 
 /** texture-array material; 'flat' = polygon offset (roads, floor finishes), 'terrain' = sand/gravel blend */
@@ -22,6 +29,8 @@ export function arrayMaterial(ctx: KitCtx, tex: TexSet, kind: ArrKind, lambert: 
   const useN = !lambert && !!tex.normal;
   const m: THREE.Material = lambert ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
   if (kind === 'flat') { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; }
+  // shadow casters render their lit faces: no light leaking where slabs meet walls (normalBias handles acne)
+  if (kind === 'main') m.shadowSide = THREE.FrontSide;
   m.userData.textures = [tex.albedo, tex.normal].filter(Boolean);
   const terrain = kind === 'terrain';
   m.onBeforeCompile = (sh) => {
@@ -32,18 +41,22 @@ export function arrayMaterial(ctx: KitCtx, tex: TexSet, kind: ArrKind, lambert: 
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTex = vec3(uv, layer);');
     let samp: string;
     if (terrain) {
+      // two differently rotated/scaled sand samples blended by noise hide the 6 m repeat
       samp = `
-        vec4 tA = texture(tAlb, vec3(vTex.xy, ${L.sand}.0));
+        vec2 uvB = ARR_ROT * vTex.xy * 0.73 + vec2(0.31, 0.17);
+        float bn = smoothstep(0.3, 0.7, arrNoise(vTex.xy * 0.29));
+        vec4 tA = mix(texture(tAlb, vec3(vTex.xy, ${L.sand}.0)), texture(tAlb, vec3(uvB, ${L.sand}.0)), bn);
         vec4 tB = texture(tAlb, vec3(vTex.xy * 1.35, ${L.gravel}.0));
-        float macro = texture(tAlb, vec3(vTex.xy * 0.083 + vec2(0.37, 0.11), ${L.sand}.0)).g;
+        float macro = arrNoise(vTex.xy * 0.07 + 3.1) * 0.65 + arrNoise(vTex.xy * 0.23 + 7.7) * 0.35;
         vec4 texA = mix(tA, tB, clamp(vTex.z, 0.0, 1.0));
-        diffuseColor.rgb *= texA.rgb * (0.78 + 0.42 * macro);`;
+        diffuseColor.rgb *= texA.rgb * (0.86 + 0.26 * macro);`;
     } else samp = 'vec4 texA = texture(tAlb, vTex); diffuseColor.rgb *= texA.rgb;';
     let nrm = '';
     if (useN) {
       nrm = terrain
-        ? `{ vec3 nA = texture(tNrm, vec3(vTex.xy, ${L.sand}.0)).xyz; vec3 nB = texture(tNrm, vec3(vTex.xy * 1.35, ${L.gravel}.0)).xyz;
-            vec3 mapN = mix(nA, nB, clamp(vTex.z, 0.0, 1.0)) * 2.0 - 1.0; mapN.xy *= 0.9;
+        ? `{ vec3 nA = texture(tNrm, vec3(vTex.xy, ${L.sand}.0)).xyz * 2.0 - 1.0; vec3 nA2 = texture(tNrm, vec3(uvB, ${L.sand}.0)).xyz * 2.0 - 1.0;
+            nA2.xy = nA2.xy * ARR_ROT; vec3 nB = texture(tNrm, vec3(vTex.xy * 1.35, ${L.gravel}.0)).xyz * 2.0 - 1.0;
+            vec3 mapN = mix(mix(nA, nA2, bn), nB, clamp(vTex.z, 0.0, 1.0)); mapN.xy *= 0.6;
             mat3 tbn = arrTangentFrame(-vViewPosition, normal, vTex.xy); normal = normalize(tbn * mapN); }`
         : `{ vec3 mapN = texture(tNrm, vTex).xyz * 2.0 - 1.0; mat3 tbn = arrTangentFrame(-vViewPosition, normal, vTex.xy);
             #ifdef DOUBLE_SIDED
@@ -52,7 +65,7 @@ export function arrayMaterial(ctx: KitCtx, tex: TexSet, kind: ArrKind, lambert: 
             normal = normalize(tbn * mapN); }`;
     }
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform highp sampler2DArray tAlb;\n${useN ? 'uniform highp sampler2DArray tNrm;' : ''}\nvarying vec3 vTex;\n${useN ? TBN : ''}`)
+      .replace('#include <common>', `#include <common>\nuniform highp sampler2DArray tAlb;\n${useN ? 'uniform highp sampler2DArray tNrm;' : ''}\nvarying vec3 vTex;\n${useN ? TBN : ''}\n${terrain ? NOISE : ''}`)
       .replace('#include <map_fragment>', samp)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * texA.a;')
       .replace('#include <normal_fragment_maps>', nrm);

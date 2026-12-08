@@ -38,10 +38,11 @@ function wheel(A: Acc, x: number, z: number, R: number, wd: number, squash: numb
   A.push(at(0, 0, -wd / 2 - 0.002, Math.PI)); disc(A, rr, 12, miscUV(MISC.rim), rgb(0xffffff, 0.5)); A.pop();
   A.pop();
 }
+const carDrop = (wreck: number) => (wreck === 2 ? 0.1 : wreck ? 0.05 : 0);
 function carModel(c: BuildCtx, A: Acc, D: Acc, L2: number, W2: number, col: RGB, wreck: number, seed: number) {
-  // wreck: 0 intact, 1 rusted (flat tyres, empty windows), 2 burnt (rims only, black)
-  const burnt = wreck === 2, body: FO = { l: wreck ? L.rust : L.steel, c: burnt ? rgb(0x34302c) : wreck ? mixc(col, rgb(0x8a5a36), 0.35 + H(seed, 1, 2) * 0.3) : col, s: 1.4 };
-  const R = 0.33, wx = L2 - 0.85, wz = W2 - 0.13, sq = wreck === 1 ? 0.84 : 1, drop = burnt ? 0.1 : wreck ? 0.05 : 0;
+  // wreck: 0 intact, 1 rusted (flat tyres, empty windows), 2 burnt (rims only, dark)
+  const burnt = wreck === 2, body: FO = { l: wreck ? L.rust : L.steel, c: burnt ? rgb(0x6e655c) : wreck ? mulc(mixc(col, rgb(0x9a6a40), 0.35 + H(seed, 1, 2) * 0.3), 1.12) : col, s: 1.4 };
+  const R = 0.33, wx = L2 - 0.85, wz = W2 - 0.13, sq = wreck === 1 ? 0.84 : 1, drop = carDrop(wreck);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     if (wreck === 1 && H(seed, sx, sz) < 0.2) continue; // missing wheel
     wheel(A, sx * wx, sz * wz, burnt ? R * 0.72 : R, 0.22, sq, burnt);
@@ -100,6 +101,14 @@ function drawCar(c: BuildCtx, d: Deco, wreckK: boolean) {
   const yaw = longX ? (sgn > 0 ? 0 : Math.PI) : sgn > 0 ? -Math.PI / 2 : Math.PI / 2;
   const seed = Math.round(cx * 7 + cz * 13), wreck = !wreckK ? 0 : H(cx, cz, 5) < 0.3 ? 2 : 1;
   const A = c.main.at(cx, cz), D = c.detail.at(cx, cz);
+  if (y > c.T(cx, cz) + 0.6) {
+    // stacked wreck (junkyard): upside down, roof resting on the roof of the same-type wreck below, wheels up
+    const yr = c.T(cx, cz) + 1.42 - carDrop(wreck) - 0.01, m = new THREE.Matrix4().makeRotationX(Math.PI);
+    for (const T of [A, D]) { T.push(at(cx, yr + 1.42 - carDrop(wreck), cz, yaw)); T.push(m); }
+    carModel(c, A, D, L2, W2, rgb(d.c ?? 0x6a6a6a), wreck, seed + 1);
+    A.pop(); D.pop(); A.pop(); D.pop();
+    return;
+  }
   A.push(at(cx, y, cz, yaw)); D.push(at(cx, y, cz, yaw));
   carModel(c, A, D, L2, W2, rgb(d.c ?? 0x6a6a6a), wreck, seed);
   A.pop(); D.pop();

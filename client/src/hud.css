@@ -124,7 +124,7 @@
 /* ---------- bottom-right: heals + weapon slots ---------- */
 #heals{position:absolute;right:calc(14px + var(--sr));bottom:calc(98px + var(--sb));display:flex;gap:6px}
 #hud .heal{pointer-events:auto;touch-action:none;position:relative;display:flex;flex-direction:column;align-items:center;min-width:66px;padding:5px 8px 3px;border-radius:8px;background:var(--glass);border:1px solid var(--edge);font-size:10px;line-height:1.25;font-weight:600}
-#hud .heal b{font-size:15px;font-weight:900}#hud .heal .hk{position:absolute;left:4px;top:3px}#hud .heal kbd{font-size:9px;padding:0 3px;opacity:.7}
+#hud .heal b{font-size:15px;font-weight:900}#hud .heal .hk{position:absolute;left:-5px;top:-7px;line-height:1}#hud .heal kbd{display:block;font-size:9px;padding:1px 4px;background:#16181f;border-color:#ffffff55}
 #hud .heal.none{opacity:.38}#hud .heal.using{border-color:#6be38a;background:rgba(40,120,60,.5)}
 #wpn{position:absolute;right:calc(14px + var(--sr));bottom:calc(14px + var(--sb));display:flex;gap:8px;align-items:flex-end}
 #hud .slot{position:relative;pointer-events:auto;touch-action:none;width:156px;height:74px;border-radius:10px;background:var(--glass);border:1.5px solid var(--edge);border-bottom:3px solid var(--rc,#ffffff40);opacity:.62;transition:opacity .15s,transform .15s,background .15s;overflow:hidden;text-align:start}
@@ -211,7 +211,7 @@
 #hud .linv>span{font-size:11px;opacity:.7}#hud .linv>b{font-size:20px;letter-spacing:3px;color:var(--acc)}
 #hud .linv input{grid-column:1/-1;width:100%;min-width:0;padding:8px;border-radius:7px;border:1px solid #ffffff26;background:#0008;font-size:12px;cursor:text;user-select:text;-webkit-user-select:text}
 #hud .linv button{padding:9px 12px;border-radius:8px;background:#2a2d38;border:1px solid #ffffff2a;font-size:13px;font-weight:800;pointer-events:auto}
-#hud .lpl{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:5px;max-height:40vh}
+#hud .lpl{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:5px;max-height:40vh;flex:0 1 auto;min-height:96px;align-content:start}
 #hud .lpl li{display:flex;align-items:center;gap:7px;min-height:34px;padding:5px 9px;border-radius:7px;background:#ffffff10;font-size:13px;overflow:hidden}
 #hud .lpl li .gl{width:16px;height:16px;opacity:.8}#hud .lpl li .cr{color:var(--acc);opacity:1}
 #hud .lpl li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -303,7 +303,7 @@
 #pset{display:flex;flex-direction:column;gap:4px;text-align:start;margin-top:4px}#pset:empty{display:none}
 #hud .ps{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 44px;align-items:center;gap:8px;font-size:12.5px;font-weight:600;min-height:34px}
 #hud .ps.chk{grid-template-columns:1fr auto}
-#hud .ps select{grid-column:2/4;padding:6px 8px;border-radius:7px;background:#1d2029;border:1px solid #ffffff2a;font-size:13px}
+#hud .ps select{grid-column:2/4;width:100%;min-width:0;color:#fff;padding:6px 8px;border-radius:7px;background:#1d2029;border:1px solid #ffffff2a;font-size:13px}
 #hud .ps input[type=range]{width:100%;accent-color:var(--acc)}#hud .ps input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
 #hud .ps output{font-size:11px;opacity:.8;text-align:end;font-variant-numeric:tabular-nums}
 #netbanner{position:absolute;left:50%;top:calc(58px + var(--st));transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:rgba(90,22,22,.86);border:1px solid #ff8a7c66;font-size:14px;pointer-events:auto;z-index:7;max-width:calc(100vw - 24px)}
@@ -350,7 +350,8 @@
   #treload{right:calc(98px + var(--sr));bottom:calc(178px + var(--sb));width:44px;height:44px;padding:9px}
   #tswap{right:calc(176px + var(--sr));bottom:calc(76px + var(--sb));width:44px;height:44px;padding:9px}
   #theal{right:calc(176px + var(--sr));bottom:calc(132px + var(--sb));width:44px;height:44px;padding:9px}
-  #tfire2{left:calc(22px + var(--sl));bottom:calc(170px + var(--sb));width:52px;height:52px;padding:11px}
+  #tfire2{left:calc(160px + var(--sl));bottom:calc(140px + var(--sb));width:52px;height:52px;padding:11px}
+  #hud.is-touch #evlog{max-width:146px}
   #joy{left:calc(28px + var(--sl));bottom:calc(36px + var(--sb));width:112px;height:112px}#knob{left:30px;top:30px;width:48px;height:48px}
   #hud.is-touch .slot{width:96px;height:46px}#hud.is-touch .slot .wicon{width:48px;height:16px;top:15px}#hud.is-touch .slot .am b{font-size:14px}#hud.is-touch .slot .rr{font-size:8px}
   #hud.is-touch #wpn{bottom:calc(4px + var(--sb))}
@@ -371,6 +372,29 @@
   #spec{bottom:calc(8px + var(--sb));padding:6px 8px;gap:6px}#spec .sb{width:40px;height:40px;padding:9px}#spec .si{min-width:120px}#spec .si b{font-size:14px;max-width:150px}
   #hud .dmgdir i{top:-110px;left:-55px;width:110px}
   #bag{max-height:calc(100vh - 16px)}#hud .bcols{gap:8px}#hud .bw .wicon{width:66px;height:22px}
+}
+/* short landscape screens (phones): lobby in two columns: invite + start + leave | player list + rules */
+@media (max-height:500px) and (min-width:560px){
+  #hud .lcard{width:min(780px,100%);height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto;column-gap:14px;row-gap:8px;align-content:stretch}
+  #hud .lcard>.lh{grid-area:1/1}#hud .lcard>.linv{grid-area:2/1}#hud .lcard>:is(.cd,.wait,.btn-start){grid-area:3/1}
+  #hud .lcard>.lleave{grid-area:5/1;justify-self:start;align-self:end}
+  #hud .lcard>.lpl{grid-area:1/2/5/3;min-height:0;max-height:none}
+  #hud .lcard>.lrules{grid-area:5/2;align-self:end}
+  #hud .linv{grid-template-columns:auto minmax(0,1fr) auto auto;padding:8px}
+  #hud .linv>span{grid-area:1/1}#hud .linv>b{grid-area:1/2;font-size:17px}
+  #hud .linv button[data-act="copy"]{grid-area:1/3}#hud .linv button[data-act="share"]{grid-area:1/4}
+  #hud .linv input{grid-area:2/1/3/-1;padding:6px 8px}
+  #hud .linv button{padding:7px 10px;font-size:12px}
+  #hud .lcard .wait{padding:9px;font-size:13px}#hud .btn-start{min-height:46px;font-size:16px}
+  #hud .lrules span{font-size:10px}
+}
+/* short landscape screens: results in two columns: title + your stats + buttons | full standings table */
+@media (max-height:500px) and (min-width:560px){
+  #hud .ecard2{width:min(900px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:auto auto auto minmax(0,1fr);column-gap:14px;row-gap:8px;align-items:start}
+  #hud .ecard2>.eh{grid-area:1/1}#hud .ecard2>.estats{grid-area:2/1}#hud .ecard2>.ebtn{grid-area:3/1}#hud .ecard2>.enote{grid-area:4/1;align-self:end;text-align:center}
+  #hud .ecard2>.etable{grid-area:1/2/5/3;max-height:100%;min-height:0;align-self:stretch}
+  #hud .eh h1{font-size:clamp(24px,4.6vw,38px);letter-spacing:.08em}#hud .eh h3{font-size:17px}#hud .eh small{letter-spacing:3px;font-size:11px}
+  #hud .estats{gap:5px}#hud .estats span{min-width:50px;padding:3px 5px}#hud .estats b{font-size:14px}
 }
 /* portrait phones: stack the lobby/results and keep the HUD narrow */
 @media (max-width:520px){

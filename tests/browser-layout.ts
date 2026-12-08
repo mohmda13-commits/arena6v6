@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 let pw: any; try { pw = require('playwright'); } catch { pw = require(execSync('npm root -g').toString().trim() + '/playwright'); }
 const { chromium, devices } = pw;
 const OUT = resolve(process.argv[2] || 'test-shots'); mkdirSync(OUT, { recursive: true });
-const PORT = 9600 + Math.floor(Math.random() * 200), URL = `http://127.0.0.1:${PORT}`;
+const PORT = 9600 + Math.floor(Math.random() * 200), BASE = `http://127.0.0.1:${PORT}`;
 let fails = 0, passes = 0;
 const ok = (c: boolean, msg: string) => { if (c) passes++; else fails++; console.log((c ? 'PASS ' : 'FAIL ') + msg); return c; };
 
@@ -24,10 +24,11 @@ const PROFILES: { name: string; opts: any; portrait?: boolean }[] = [
   { name: 'desktop-1366', opts: { viewport: { width: 1366, height: 768 } } },
   { name: 'iphone-13-portrait', opts: devices['iPhone 13'], portrait: true },
 ];
-const KEY = ['mmwrap', 'compass', 'tr', 'vit', 'wpn', 'tfire', 'tfire2', 'tjump', 'treload', 'tcrouch', 'tads', 'tswap', 'theal', 'tlb'];
+const KEY = ['mmwrap', 'zinfo', 'compass', 'tr', 'vit', 'wpn', 'heals', 'tfire', 'tfire2', 'tjump', 'treload', 'tcrouch', 'tads', 'tswap', 'theal', 'tlb', 'joy'];
+const EXTRA = 10; // separate test connections so the room is full (12): lobby list and results table at full size
 
 async function main() {
-  const srv = spawn(process.execPath, ['--import', 'tsx', 'server/prod-node.ts'], { env: { ...process.env, ARENA_TEST: '1', PUBLIC_DIR: resolve('dist'), PORT: String(PORT), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const srv = spawn(process.execPath, ['--import', 'tsx', 'server/prod-node.ts'], { env: { ...process.env, ARENA_TEST: '1', PUBLIC_DIR: resolve(process.env.TEST_DIST || 'dist'), PORT: String(PORT), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let slog = ''; srv.stdout!.on('data', (d) => { slog += d; }); srv.stderr!.on('data', (d) => { slog += d; });
   for (let i = 0; !slog.includes('LAST SURVIVOR server'); i++) { if (i > 80) throw new Error('server: ' + slog); await sleep(250); }
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -36,16 +37,28 @@ async function main() {
     for (const P of PROFILES) {
       const room = `lay${uid()}`;
       const host = new Client(PORT, room, 'Host'); await host.open(); await host.any((m) => m.t === 'welcome', 4000, 'welcome');
+      const extra: Client[] = [];
+      for (let i = 0; i < EXTRA; i++) { const c = new Client(PORT, room, `Player ${i + 3} long name`.slice(0, 16)); await c.open(); extra.push(c); }
       const ctx = await browser.newContext({ ...P.opts, deviceScaleFactor: Math.min(2, P.opts.deviceScaleFactor ?? 1) });
+      await ctx.addInitScript(() => { (window as any).__name = (f: unknown) => f; }); // tsx keepNames helper
       const p = await ctx.newPage();
       p.on('pageerror', (e: Error) => errors.push(`${P.name}: ${e.message}`));
-      await p.goto(`${URL}/?room=${room}&intro=0`);
+      await p.goto(`${BASE}/?room=${room}&intro=0`);
       await p.waitForSelector('[data-act="join-invite"]', { timeout: 30000 });
       if (P.opts.hasTouch) await p.tap('[data-act="join-invite"]'); else await p.click('[data-act="join-invite"]');
       await p.waitForFunction(() => (window as any).__app?.debugState().view === 'lobby' && (window as any).__app.myId > 0, null, { timeout: 20000 });
+      await p.waitForFunction(() => document.querySelectorAll('#lobby .lpl li:not(.free)').length === 12, null, { timeout: 10000 });
       await p.waitForTimeout(900); await p.screenshot({ path: `${OUT}/L-${P.name}-1-lobby.png` });
-      const lob = await p.evaluate(() => { const e = document.querySelector('#lobby .card, #lobby > *') as HTMLElement | null; const r = (e ?? document.querySelector('#lobby') as HTMLElement).getBoundingClientRect(); return { w: r.width, h: r.height, vw: innerWidth, vh: innerHeight }; });
+      const lob = await p.evaluate(() => {
+        const card = document.querySelector('#lobby .lcard') as HTMLElement, r = card.getBoundingClientRect();
+        const list = (document.querySelector('#lobby .lpl') as HTMLElement).getBoundingClientRect();
+        const rowH = (document.querySelector('#lobby .lpl li') as HTMLElement).getBoundingClientRect().height;
+        const onScreen = (sel: string) => { const e = document.querySelector(sel) as HTMLElement | null; if (!e) return false; const q = e.getBoundingClientRect(); return q.height > 8 && q.top >= -1 && q.bottom <= innerHeight + 1 && q.left >= -1 && q.right <= innerWidth + 1; };
+        return { w: r.width, vw: innerWidth, listH: list.height, rowH, leave: onScreen('#lobby [data-act="leave"]'), status: onScreen('#lobby .wait, #lobby .cd, #lobby .btn-start'), invite: onScreen('#lobby [data-act="copy"]') };
+      });
       ok(lob.w > 0 && lob.w <= lob.vw + 1, `${P.name}: lobby card fits the screen width (${Math.round(lob.w)}/${lob.vw})`);
+      ok(lob.listH >= Math.min(3 * lob.rowH, 80), `${P.name}: lobby player list visible with 12 players (${Math.round(lob.listH)} px, row ${Math.round(lob.rowH)} px)`);
+      ok(lob.leave && lob.status && lob.invite, `${P.name}: lobby Leave, status and Copy-link are on screen without scrolling (leave ${lob.leave}, status ${lob.status}, copy ${lob.invite})`);
       host.send({ t: 'go' });
       await p.waitForFunction(() => (window as any).__app?.debugState().phase === 'play', null, { timeout: 25000 });
       await p.waitForTimeout(1500);
@@ -74,13 +87,25 @@ async function main() {
         ok(ov.length === 0, `${P.name}: no overlapping HUD controls${ov.length ? ' (' + ov.join(', ') + ')' : ''}`);
         if (P.opts.hasTouch) ok(!!rects.out.tfire && !!rects.out.tjump, `${P.name}: touch fire and jump buttons are shown`);
       }
-      // elimination -> results
+      const hpText = await p.evaluate(() => { const e = document.querySelector('#vit .hp em') as HTMLElement; const r = e.getBoundingClientRect(), row = (document.querySelector('#vit .hp') as HTMLElement).getBoundingClientRect(); return { t: e.textContent, h: r.height, rowH: row.height }; });
+      ok(hpText.t === '100' && hpText.h >= 10 && hpText.rowH >= hpText.h - 1, `${P.name}: health number readable, not clipped (${hpText.t}, ${Math.round(hpText.h)} px in a ${Math.round(hpText.rowH)} px row)`);
+      // elimination (page first: place 12) -> the other test connections drop out one by one -> the host wins -> results with 12 rows
       await p.evaluate(() => (window as any).__app.net.send({ t: 'dbg', c: 'kill' }));
-      await p.waitForFunction(() => (window as any).__app?.debugState().view === 'end', null, { timeout: 10000 });
-      await p.waitForTimeout(1600); await p.screenshot({ path: `${OUT}/L-${P.name}-3-results.png` });
-      const btn = await p.evaluate(() => { const b = document.querySelector('#endscr [data-act="again"]') as HTMLElement | null; if (!b) return null; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return { y: r.top, h: r.height, vh: innerHeight }; });
-      ok(!!btn && btn.y >= 0 && btn.y + btn.h <= btn.vh + 1, `${P.name}: results screen "play again" button reachable on screen`);
-      host.close(); await ctx.close();
+      await p.waitForFunction(() => ['dead', 'spec'].includes((window as any).__app?.debugState().view), null, { timeout: 10000 });
+      await p.waitForTimeout(700); await p.screenshot({ path: `${OUT}/L-${P.name}-3-eliminated.png` });
+      for (const c of extra) { c.send({ t: 'dbg', c: 'kill' }); await sleep(60); }
+      await p.waitForFunction(() => (window as any).__app?.debugState().view === 'end', null, { timeout: 15000 });
+      await p.waitForTimeout(1600); await p.screenshot({ path: `${OUT}/L-${P.name}-4-results.png` });
+      const res = await p.evaluate(() => {
+        const b = document.querySelector('#endscr [data-act="again"]') as HTMLElement | null; if (!b) return null;
+        const r = b.getBoundingClientRect(), t = (document.querySelector('#endscr .etable') as HTMLElement).getBoundingClientRect();
+        const rows = [...document.querySelectorAll('#endscr .etable tr')].slice(1).map((tr) => tr.getBoundingClientRect());
+        const visible = rows.filter((q) => q.top >= t.top - 1 && q.bottom <= t.bottom + 1).length;
+        return { y: r.top, h: r.height, vh: innerHeight, rows: rows.length, visible };
+      });
+      ok(!!res && res.y >= 0 && res.y + res.h <= res.vh + 1, `${P.name}: results screen "play again" button on screen without scrolling`);
+      ok(!!res && res.rows === 12 && res.visible >= Math.min(4, res.rows), `${P.name}: results table shows ${res?.visible}/${res?.rows} rows at once (rest scrolls)`);
+      host.close(); for (const c of extra) c.close(); await ctx.close();
     }
   } finally { await browser.close(); srv.kill(); }
   ok(errors.length === 0, `no page errors (${errors.length})${errors.length ? '\n  ' + errors.slice(0, 8).join('\n  ') : ''}`);

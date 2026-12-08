@@ -19,7 +19,7 @@ let pw: any; try { pw = require('playwright'); } catch { pw = require(execSync('
 const { chromium, devices } = pw;
 
 const OUT = resolve(process.argv[2] || 'test-shots'); mkdirSync(OUT, { recursive: true });
-const PORT = 9300 + Math.floor(Math.random() * 200), URL = `http://127.0.0.1:${PORT}`;
+const PORT = 9300 + Math.floor(Math.random() * 200), BASE = `http://127.0.0.1:${PORT}`;
 let fails = 0, passes = 0;
 const ok = (c: boolean, msg: string) => { if (c) passes++; else fails++; console.log((c ? 'PASS ' : 'FAIL ') + msg); return c; };
 const metrics: Record<string, unknown> = {};
@@ -60,6 +60,8 @@ async function aimAt(p: Page, tx: number, ty: number, tz: number) {
   }, [tx, ty, tz, EYE_H]);
 }
 async function setupPage(ctx: any, name: string) {
+  // tsx (esbuild keepNames) wraps named closures in __name(); give evaluated callbacks a no-op one
+  await ctx.addInitScript(() => { (window as any).__name = (f: unknown) => f; });
   const p = await ctx.newPage();
   p.on('pageerror', (e: Error) => errors.push(`${name}: ${e.message}`));
   p.on('console', (m: any) => { if (m.type() === 'error' && !IGNORE.test(m.text())) errors.push(`${name}: ${m.text()}`); });
@@ -67,7 +69,7 @@ async function setupPage(ctx: any, name: string) {
 }
 
 async function main() {
-  const srv = spawn(process.execPath, ['--import', 'tsx', 'server/prod-node.ts'], { env: { ...process.env, ARENA_TEST: '1', PUBLIC_DIR: resolve('dist'), PORT: String(PORT), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const srv = spawn(process.execPath, ['--import', 'tsx', 'server/prod-node.ts'], { env: { ...process.env, ARENA_TEST: '1', PUBLIC_DIR: resolve(process.env.TEST_DIST || 'dist'), PORT: String(PORT), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let slog = ''; srv.stdout!.on('data', (d) => { slog += d; }); srv.stderr!.on('data', (d) => { slog += d; });
   for (let i = 0; !slog.includes('LAST SURVIVOR server'); i++) { if (i > 80) throw new Error('server: ' + slog); await sleep(250); }
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--expose-gc', '--autoplay-policy=no-user-gesture-required'] });
@@ -78,7 +80,7 @@ async function main() {
   let C: Client | null = null;
   try {
     // ---------------------------------------------------------------- menu -> private room -> invite link
-    await A.goto(`${URL}/?intro=0`);
+    await A.goto(`${BASE}/?intro=0`);
     await A.waitForFunction(() => (window as any).__ui, null, { timeout: 30000 });
     await A.evaluate(() => (window as any).__ui.profile.setName('Alpha'));
     await A.waitForTimeout(1200); await shot(A, '01-menu-desktop');
@@ -86,7 +88,7 @@ async function main() {
     await A.waitForSelector('#room-link');
     const link: string = await A.inputValue('#room-link');
     const room = new URL(link).searchParams.get('room')!;
-    ok(/^[a-z2-9]{6}$/.test(room) && link.startsWith(URL), `private room created from the menu with a shareable link (${link})`);
+    ok(/^[a-z2-9]{6}$/.test(room) && link.startsWith(BASE), `private room created from the menu with a shareable link (${link})`);
     await A.click('[data-act="enter-room"]');
     await waitApp(A, `s.view === 'lobby' && s.myId > 0`);
     ok(true, 'host entered the room lobby');
@@ -219,7 +221,9 @@ async function main() {
     const perf: Record<string, unknown> = {};
     for (const q of ['low', 'medium', 'high', 'ultra']) {
       await A.evaluate((qq: string) => { const a = (window as any).__app; a.applySettings({ ...a.settings, quality: qq, dynRes: false, fpsCap: 0 }); }, q);
-      await A.waitForTimeout(3500);
+      // switching preset rebuilds the map visuals asynchronously: measure only once the new map is in the scene
+      await waitApp(A, `s.quality === '${q}' && s.mapReady`, 60000);
+      await A.waitForTimeout(2500);
       const s = await app(A);
       perf[q] = { fps: s.fps, draws: s.draws, tris: s.tris, geos: s.geos, texs: s.texs, progs: s.progs };
       await shot(A, `11-quality-${q}`);
@@ -237,7 +241,7 @@ async function main() {
     await A.waitForTimeout(800); await shot(A, '12-menu-again');
     const heaps: number[] = [await heap(A)];
     for (let i = 0; i < 3; i++) {
-      await A.click('.scr-home [data-act="play"], [data-act="play"]');
+      await A.locator('[data-act="play"]:visible').first().click();
       await waitApp(A, `s.view === 'lobby' && s.myId > 0`, 20000);
       await A.click('#lobby [data-act="leave"]');
       await A.waitForFunction(() => !(window as any).__app, null, { timeout: 8000 });

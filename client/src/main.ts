@@ -1,6 +1,6 @@
 // App shell & flow controller: splash -> cinematic intro -> main menu -> room (App: lobby -> match -> results) -> menu.
 import './ui.css';
-import { App } from './app';
+import type { App } from './app';
 import { sfx } from './audio';
 import { music } from './music';
 import { profile } from './profile';
@@ -33,6 +33,10 @@ const menuQuality = () => { const q = profile.settings.quality; return q === 'au
 
 let bg: MenuBackground | null = null;
 let app: (App & GameHandle) | null = null;
+let entering = false;
+// the match client (game, HUD, map builder) is a separate chunk: the menu shows first, the game loads in the background
+let appMod: Promise<typeof import('./app')> | null = null;
+const loadApp = () => (appMod ??= import('./app'));
 let intro: IntroHandle | null = null;
 let introCleanup: (() => void) | null = null;
 
@@ -73,6 +77,7 @@ function showMenu() {
   ui.classList.remove('ingame', 'intro-on');
   menu.show(); startBg();
   if (audioReady) music.startMenu();
+  setTimeout(() => { loadApp().catch(() => { appMod = null; }); }, 1200); // prefetch, so entering a room is instant
 }
 
 // ---------- splash + intro ----------
@@ -141,7 +146,7 @@ let quickRetries = 0;
 
 /** PLAY BATTLE ROYALE: ask the server for an open public room (lobby or countdown, not full) and enter it. */
 function quickPlay(attempt: number) {
-  if (app || mm) return;
+  if (app || mm || entering) return;
   unlockAudio(); goFullscreen();
   quickRetries = attempt;
   const ctl = mm = new AbortController();
@@ -171,7 +176,7 @@ function quickPlay(attempt: number) {
 function joinPrivate(code: string) {
   const room = sanitizeRoom(code);
   if (!room) { menu.toast(tr('رمز الغرفة غير صالح', 'Invalid room code'), 'err'); return; }
-  if (app) return;
+  if (app || entering) return;
   unlockAudio(); goFullscreen();
   quickRetries = 0;
   enterRoom(room, false);
@@ -183,12 +188,22 @@ function setUrl(room: string | null) {
 }
 
 function enterRoom(room: string, quick: boolean) {
-  if (app) return;
+  if (app || entering) return;
+  entering = true;
   menu.hide(); stopBg(); music.stopMenu(0.6);
   const dep = showDeploy(room, quick);
   ui.classList.add('ingame');
   // the URL keeps the room so a page reload (e.g. iOS dropping the tab) rejoins with the saved reconnect token
   setUrl(room);
+  loadApp().then(({ App }) => { entering = false; startApp(App, room, quick, dep); }, (e) => {
+    entering = false; appMod = null; // a later attempt retries the download
+    console.error('failed to load the game', e);
+    dep.remove(); setUrl(null); backToMenu();
+    menu.toast(tr('تعذّر تحميل اللعبة. تحقق من الاتصال وحاول مجدداً.', 'Could not load the game. Check your connection and try again.'), 'err');
+  });
+}
+
+function startApp(App: typeof import('./app').App, room: string, quick: boolean, dep: HTMLElement) {
   try {
     const a = new App(gameCanvas, { room, name: profile.name, settings: { ...profile.settings } }) as App & GameHandle;
     app = a; window.__app = a;
