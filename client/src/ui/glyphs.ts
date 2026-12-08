@@ -1,17 +1,33 @@
-// Original angular stencil-style glyphs for the "ARENA 6v6" logo, as polygons (cap height = 1).
+// Original angular stencil-style glyphs for the "ARENA / LAST SURVIVOR" wordmark, as polygons (cap height = 1).
+// Outer polygons are counter-clockwise (y up); holes may use either winding.
 import * as THREE from 'three';
 
 type Pt = [number, number];
-interface Glyph { w: number; outer: Pt[]; holes?: Pt[][] }
+export interface Glyph { w: number; outer: Pt[]; holes?: Pt[][] }
 
 export const GLYPHS: Record<string, Glyph> = {
   A: { w: 0.84, outer: [[0, 0], [0.22, 0], [0.275, 0.2], [0.565, 0.2], [0.62, 0], [0.84, 0], [0.55, 1], [0.29, 1]], holes: [[[0.325, 0.36], [0.515, 0.36], [0.42, 0.7]]] },
   R: { w: 0.8, outer: [[0, 0], [0.2, 0], [0.2, 0.38], [0.4, 0.38], [0.58, 0], [0.8, 0], [0.6, 0.42], [0.7, 0.48], [0.76, 0.58], [0.76, 0.86], [0.62, 1], [0, 1]], holes: [[[0.2, 0.55], [0.5, 0.55], [0.56, 0.6], [0.56, 0.78], [0.5, 0.83], [0.2, 0.83]]] },
   E: { w: 0.7, outer: [[0.08, 0], [0.7, 0], [0.7, 0.18], [0.2, 0.18], [0.2, 0.41], [0.6, 0.41], [0.6, 0.59], [0.2, 0.59], [0.2, 0.82], [0.7, 0.82], [0.7, 1], [0, 1], [0, 0.08]] },
   N: { w: 0.8, outer: [[0, 0], [0.2, 0], [0.2, 0.62], [0.6, 0], [0.8, 0], [0.8, 1], [0.6, 1], [0.6, 0.38], [0.2, 1], [0, 1]] },
-  '6': { w: 0.76, outer: [[0.14, 0], [0.62, 0], [0.76, 0.14], [0.76, 0.5], [0.62, 0.64], [0.2, 0.64], [0.2, 0.82], [0.72, 0.82], [0.72, 1], [0.14, 1], [0, 0.86], [0, 0.14]], holes: [[[0.2, 0.18], [0.56, 0.18], [0.56, 0.46], [0.2, 0.46]]] },
-  v: { w: 0.66, outer: [[0, 0.7], [0.2, 0.7], [0.33, 0.22], [0.46, 0.7], [0.66, 0.7], [0.44, 0], [0.22, 0]] },
+  L: { w: 0.62, outer: [[0.08, 0], [0.62, 0], [0.62, 0.18], [0.2, 0.18], [0.2, 1], [0, 1], [0, 0.08]] },
+  S: { w: 0.72, outer: [[0, 0], [0.58, 0], [0.72, 0.14], [0.72, 0.45], [0.58, 0.59], [0.2, 0.59], [0.2, 0.82], [0.7, 0.82], [0.7, 1], [0.14, 1], [0, 0.86], [0, 0.55], [0.14, 0.41], [0.52, 0.41], [0.52, 0.18], [0, 0.18]] },
+  T: { w: 0.72, outer: [[0.26, 0], [0.46, 0], [0.46, 0.82], [0.72, 0.82], [0.72, 0.92], [0.64, 1], [0, 1], [0, 0.82], [0.26, 0.82]] },
+  U: { w: 0.76, outer: [[0.14, 0], [0.62, 0], [0.76, 0.14], [0.76, 1], [0.56, 1], [0.56, 0.18], [0.2, 0.18], [0.2, 1], [0, 1], [0, 0.14]] },
+  V: { w: 0.8, outer: [[0.29, 0], [0.51, 0], [0.8, 1], [0.6, 1], [0.4, 0.3], [0.2, 1], [0, 1]] },
+  I: { w: 0.2, outer: [[0, 0], [0.2, 0], [0.2, 1], [0, 1]] },
+  O: { w: 0.78, outer: [[0.14, 0], [0.64, 0], [0.78, 0.14], [0.78, 0.86], [0.64, 1], [0.14, 1], [0, 0.86], [0, 0.14]], holes: [[[0.2, 0.18], [0.58, 0.18], [0.58, 0.82], [0.2, 0.82]]] },
 };
+
+/** width of a word space, in cap heights */
+export const SPACE_W = 0.34;
+const charW = (c: string) => GLYPHS[c]?.w ?? SPACE_W;
+
+/** Letter spacing that makes `chars` exactly `width` wide (used to justify the second logo line). */
+export function fitSpacing(chars: string[], width: number) {
+  const sum = chars.reduce((a, c) => a + charW(c), 0);
+  return chars.length > 1 ? (width - sum) / (chars.length - 1) : 0;
+}
 
 function toShape(g: Glyph) {
   const s = new THREE.Shape(g.outer.map(([x, y]) => new THREE.Vector2(x, y)));
@@ -28,11 +44,11 @@ export function glyphGeometry(ch: string, depth = 0.32, bevel = 0.035) {
   return { geo, w: g.w };
 }
 
-/** Lay out a word: returns x centers for each char, plus total width. */
+/** Lay out a line of text (spaces allowed): returns the x center of every char (spaces included), plus total width. */
 export function layout(chars: string[], spacing = 0.1) {
   const xs: number[] = []; let x = 0;
-  for (const c of chars) { const w = GLYPHS[c].w; xs.push(x + w / 2); x += w + spacing; }
-  return { xs, width: x - spacing };
+  for (const c of chars) { const w = charW(c); xs.push(x + w / 2); x += w + spacing; }
+  return { xs, width: Math.max(0, x - spacing) };
 }
 
 /** Soft round sprite texture for particles/glows. */
@@ -73,7 +89,8 @@ export function disposeTree(o: THREE.Object3D) {
   });
 }
 
+/** Menu-scene render resolution per quality ('auto' should be resolved by the caller; 'ultra' renders like 'high'). */
 export function pixelRatioFor(quality: string) {
   const dpr = window.devicePixelRatio || 1;
-  return Math.min(dpr, quality === 'low' ? 1 : quality === 'high' ? 2 : 1.5);
+  return Math.min(dpr, quality === 'low' ? 1 : quality === 'high' || quality === 'ultra' ? 2 : 1.5);
 }

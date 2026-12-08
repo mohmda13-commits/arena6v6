@@ -1,29 +1,56 @@
+// Cloudflare Worker entry: static game files (ASSETS), matchmaking (/mm) and one Durable Object per room (/ws).
 import { Game } from './game';
+import { BR } from '../../shared/br';
 
 export interface Env { MATCH: DurableObjectNamespace; ASSETS: Fetcher }
+
+export const sanitizeRoom = (s: string | null) => (s || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+
+export interface RoomStatus { s: string; n: number; max: number; pub: boolean }
+/** choose a public room: the fullest room still waiting for players, else an empty one */
+export function chooseRoom(list: { room: string; st: RoomStatus | null }[]): string | null {
+  const open = list.filter((r) => r.st && (r.st.s === 'lobby' || r.st.s === 'countdown') && r.st.n < r.st.max);
+  open.sort((a, b) => b.st!.n - a.st!.n || (a.st!.s === 'countdown' ? -1 : 0) - (b.st!.s === 'countdown' ? -1 : 0));
+  return open[0]?.room ?? null;
+}
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === '/ws') {
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected websocket', { status: 426 });
-      const room = (url.searchParams.get('room') || 'main').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'main';
-      const stub = env.MATCH.get(env.MATCH.idFromName(room));
-      return stub.fetch(req);
+      const room = sanitizeRoom(url.searchParams.get('room'));
+      if (!room) return new Response('room required', { status: 400 });
+      const u = new URL(req.url); u.search = '?room=' + room;
+      return env.MATCH.get(env.MATCH.idFromName(room)).fetch(new Request(u.toString(), req));
+    }
+    if (url.pathname === '/mm') {
+      // matchmaking: ask every public room for its state (each room is its own Durable Object)
+      const rooms = Array.from({ length: BR.PUBLIC_ROOMS }, (_, i) => 'pub-' + (i + 1));
+      const list = await Promise.all(rooms.map(async (room) => {
+        try {
+          const r = await env.MATCH.get(env.MATCH.idFromName(room)).fetch('https://room/status?room=' + room);
+          return { room, st: (await r.json()) as RoomStatus };
+        } catch { return { room, st: null }; }
+      }));
+      const room = chooseRoom(list);
+      return json({ room, busy: !room, rooms: list.map((r) => [r.room, r.st?.s ?? '?', r.st?.n ?? 0]) });
     }
     return env.ASSETS.fetch(req);
   },
 };
 
-/** One Durable Object instance = one 6v6 match room. */
+/** One Durable Object instance = one isolated battle royale room. */
 export class MatchRoom {
   game: Game | null = null;
   constructor(private state: DurableObjectState) {}
   async fetch(req: Request): Promise<Response> {
-    const q = new URL(req.url).searchParams;
-    const room = q.get('room') || 'main';
-    // first connection decides the room's map; quick play ('main') rotates maps between matches
-    this.game ??= new Game(room, { map: q.get('map') || 'industrial', rotate: room === 'main' });
+    const url = new URL(req.url);
+    const room = sanitizeRoom(url.searchParams.get('room')) || 'room';
+    this.game ??= new Game(room, { pub: room.startsWith('pub-') });
+    if (url.pathname === '/status') return json(this.game.status());
+    if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected websocket', { status: 426 });
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     server.accept();

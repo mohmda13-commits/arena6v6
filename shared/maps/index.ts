@@ -1,10 +1,8 @@
-// Map registry. Layout data is small and shared; heavy visuals load per map on the client (client/src/maps).
+// Map registry (battle royale uses a single hand-built town; the visual module loads per map on the client).
 import type { MapDef } from './types';
-import { desert } from './desert';
-import { industrial } from './industrial';
-import { forest } from './forest';
+import { sarab } from './sarab';
 export * from './types';
-export const MAPS: Record<string, MapDef> = { desert, industrial, forest };
-export const MAP_IDS = ['desert', 'industrial', 'forest'];
-export function getMap(id: string | null | undefined): MapDef { return MAPS[id ?? ''] ?? industrial; }
-export function nextMap(id: string) { return MAP_IDS[(MAP_IDS.indexOf(id) + 1) % MAP_IDS.length]; }
+export const MAPS: Record<string, MapDef> = { sarab };
+export const MAP_IDS = ['sarab'];
+export const DEFAULT_MAP = 'sarab';
+export function getMap(id?: string | null): MapDef { return MAPS[id ?? ''] ?? sarab; }

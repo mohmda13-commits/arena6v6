@@ -1,5 +1,6 @@
 {
   "name": "arena6v6",
+  "version": "4.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,12 +9,12 @@
     "dev:server": "wrangler dev --port 8787",
     "dev:node": "tsx server/dev-node.ts",
     "build": "tsc --noEmit && tsc --noEmit -p server && vite build",
-    "deploy": "vite build && wrangler deploy",
-    "build:offline": "VITE_OFFLINE=1 vite build --outDir ../dist-offline",
-    "build:single": "VITE_OFFLINE=1 vite build -c vite.single.config.ts && python3 tools/inline.py",
+    "deploy": "wrangler deploy",
     "test:online": "tsx tests/online.test.ts",
     "package:online": "bash tools/package-online.sh",
-    "start": "node release/arena6v6-online/server.cjs"
+    "start": "node release/arena6v6-online/server.cjs",
+    "test": "tsx tests/br.test.ts && tsx tests/online.test.ts",
+    "test:unit": "tsx tests/br.test.ts"
   },
   "dependencies": {
     "three": "^0.187.0"

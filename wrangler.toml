@@ -1,6 +1,8 @@
 name = "arena6v6"
 main = "server/src/worker.ts"
 compatibility_date = "2025-04-01"
+# keep the public https://arena6v6.<account>.workers.dev URL enabled on every deploy
+workers_dev = true
 
 # Builds the client before every deploy, so `npx wrangler deploy` alone works (also in Cloudflare Workers Builds)
 [build]

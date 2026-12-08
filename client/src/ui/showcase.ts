@@ -1,4 +1,4 @@
-// Loadout 3D weapon showcase: turntable with studio lighting; drag to rotate. Fully disposable.
+// Arsenal 3D weapon showcase: turntable with studio lighting and a rarity-tinted floor disc; drag to rotate. Fully disposable.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { disposeTree, pixelRatioFor } from './glyphs';
@@ -17,10 +17,13 @@ export class WeaponShowcase {
   private envTex: THREE.Texture; private pmrem: THREE.PMREMGenerator;
   private ro: ResizeObserver;
   private cleanup: (() => void)[] = [];
+  private discMat: THREE.MeshBasicMaterial | null = null;
+  private accent = new THREE.Color(0xffb347);
+  private accentTo = new THREE.Color(0xffb347);
 
   constructor(private canvas: HTMLCanvasElement, quality: string, private reduced: boolean) {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
-    r.setPixelRatio(pixelRatioFor(quality === 'auto' ? 'medium' : quality));
+    r.setPixelRatio(pixelRatioFor(quality === 'auto' ? 'medium' : quality)); // 'ultra' renders like 'high'
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15;
     r.setClearColor(0x000000, 0);
     this.pmrem = new THREE.PMREMGenerator(r);
@@ -33,15 +36,16 @@ export class WeaponShowcase {
     const rimB = new THREE.DirectionalLight(0x4fa8ff, 3); rimB.position.set(-3, 1.5, -3);
     const rimO = new THREE.DirectionalLight(0xffa04a, 2); rimO.position.set(3, 0.5, -2.5);
     this.scene.add(key, rimB, rimO, new THREE.AmbientLight(0x8090a0, 0.4));
-    // floor disc with soft glow + ring
+    // floor disc with soft glow + rings, baked in white and tinted with the accent (rarity) colour
     const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!;
     const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-    gr.addColorStop(0, 'rgba(255,190,110,.35)'); gr.addColorStop(0.5, 'rgba(80,120,170,.12)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    gr.addColorStop(0, 'rgba(255,255,255,.42)'); gr.addColorStop(0.5, 'rgba(255,255,255,.1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = 'rgba(255,179,71,.6)'; g.lineWidth = 2; g.beginPath(); g.arc(128, 128, 96, 0, 7); g.stroke();
-    g.strokeStyle = 'rgba(95,212,255,.25)'; g.setLineDash([4, 6]); g.beginPath(); g.arc(128, 128, 112, 0, 7); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2; g.beginPath(); g.arc(128, 128, 96, 0, 7); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.3)'; g.setLineDash([4, 6]); g.beginPath(); g.arc(128, 128, 112, 0, 7); g.stroke();
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-    const disc = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.discMat = new THREE.MeshBasicMaterial({ map: tex, color: this.accent, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const disc = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), this.discMat);
     disc.rotation.x = -Math.PI / 2; disc.position.y = -0.34; this.scene.add(disc);
     this.scene.add(this.turn);
     this.camera.position.set(0, 0.32, 2.35); this.camera.lookAt(0, -0.02, 0);
@@ -66,6 +70,9 @@ export class WeaponShowcase {
     if (!this.old) holder.scale.setScalar(1);
   }
 
+  /** Tint the floor disc (e.g. with the selected rarity colour); fades over ~0.3 s. */
+  setAccent(color: number) { this.accentTo.setHex(color); if (this.reduced) this.accent.copy(this.accentTo); }
+
   private resize() {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (!w || !h) return;
     this.renderer.setSize(w, h, false); this.camera.aspect = w / h;
@@ -82,6 +89,8 @@ export class WeaponShowcase {
     const dt = Math.min(0.05, (now - (this.last || now)) / 1000); this.last = now;
     if (!this.drag) { this.vel += ((this.reduced ? 0.12 : 0.35) - this.vel) * Math.min(1, dt * 1.5); this.yaw += this.vel * dt; }
     this.turn.rotation.y = this.yaw;
+    this.accent.lerp(this.accentTo, Math.min(1, dt * 8));
+    if (this.discMat) this.discMat.color.copy(this.accent);
     this.turn.position.y = Math.sin(now / 1000 * 1.2) * (this.reduced ? 0 : 0.015);
     if (this.swapT < 1) {
       this.swapT = Math.min(1, this.swapT + dt * 3.2);

@@ -1,14 +1,22 @@
 // Main menu 3D backdrop: an operator silhouette on a lit pedestal, volumetric-looking light shafts,
-// fog and drifting dust, with a slow orbiting camera. Cheap to render; fully disposable.
+// a distant glowing safe-zone wall, fog and drifting dust, with a slow orbiting camera. Cheap to render; fully disposable.
 import * as THREE from 'three';
 import { dotTexture, disposeTree, pixelRatioFor } from './glyphs';
 import { makeWeapon, fitModel, disposeWeapon } from './weaponModel';
+import { isAr, onLang } from '../i18n';
 
 const shaftVS = `varying vec3 vN; varying vec3 vV; varying float vH;
 void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - wp.xyz); vH = uv.y; gl_Position = projectionMatrix * viewMatrix * wp; }`;
 const shaftFS = `uniform vec3 uColor; uniform float uI; uniform float uT; varying vec3 vN; varying vec3 vV; varying float vH;
 void main(){ float f = pow(abs(dot(normalize(vN), normalize(vV))), 2.2); float h = (0.3 + 0.7 * smoothstep(0.0, 0.7, vH)) * (0.8 + 0.2*sin(uT*0.7 + vH*6.0));
   gl_FragColor = vec4(uColor * f * h * uI, 1.0); }`;
+// safe-zone wall: a huge open cylinder seen from inside, glowing at the ground and fading upward, with rising bands
+const zoneVS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
+const zoneFS = `uniform vec3 uColor; uniform float uI; uniform float uT; varying vec2 vUv;
+void main(){ float h = vUv.y; float base = (1.0 - smoothstep(0.0, 0.42, h)) * smoothstep(0.0, 0.01, h);
+  float band = 0.72 + 0.28 * sin(h * 38.0 - uT * 1.2); float hatch = 0.92 + 0.08 * sin(vUv.x * 900.0 + uT * 0.4);
+  float edge = exp(-h * 60.0) * 0.9;
+  gl_FragColor = vec4(uColor * uI * (base * base * band * hatch + edge), 1.0); }`;
 
 export class MenuBackground {
   readonly canvas: HTMLCanvasElement;
@@ -19,19 +27,23 @@ export class MenuBackground {
   private gunSlot = new THREE.Group();
   private gun: THREE.Object3D | null = null;
   private shafts: THREE.ShaderMaterial[] = [];
+  private zone: THREE.ShaderMaterial | null = null;
+  private unLang: () => void;
   private dust!: THREE.Points; private dustSeeds!: Float32Array;
   private textures: THREE.Texture[] = [];
   private disposed = false;
   private ro: ResizeObserver | null = null;
-  /** 0..1: how far the subject is pushed to the visual "left" (RTL menus sit on the right) */
+  /** 0..1: how far the subject is pushed away from the menu column (toward the inline end: left in RTL, right in LTR) */
   offset = 0.22;
   dim = false;
 
   constructor(host: HTMLElement, private quality: string, private reduced: boolean, weapon: number) {
+    // 'auto' is normally resolved by the caller; 'ultra' renders like 'high' (the backdrop gains nothing beyond it)
+    this.quality = quality = quality === 'auto' ? 'medium' : quality === 'ultra' ? 'high' : quality;
     this.canvas = document.createElement('canvas'); this.canvas.className = 'menubg-cv';
     host.prepend(this.canvas);
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: quality !== 'low', powerPreference: 'low-power' });
-    r.setPixelRatio(pixelRatioFor(quality === 'auto' ? 'medium' : quality) * (quality === 'high' ? 1 : 0.9));
+    r.setPixelRatio(pixelRatioFor(quality) * (quality === 'high' ? 1 : 0.9));
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
     r.setClearColor(0x06090e, 1);
     this.scene.fog = new THREE.FogExp2(0x06090e, 0.075);
@@ -39,6 +51,7 @@ export class MenuBackground {
     this.setWeapon(weapon);
     this.resize();
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(host);
+    this.unLang = onLang(() => this.resize());
     this.raf = requestAnimationFrame(this.loop);
   }
 
@@ -82,6 +95,10 @@ export class MenuBackground {
     const rimB = new THREE.DirectionalLight(0x3d8bff, 3.2); rimB.position.set(-4, 3, 4.5); s.add(rimB);
     const rimO = new THREE.DirectionalLight(0xff9a3c, 2.6); rimO.position.set(4.5, 2.2, 3.5); s.add(rimO);
     const fill = new THREE.DirectionalLight(0x8fa3c0, 0.45); fill.position.set(-1, 2.5, -6); s.add(fill);
+    // the safe zone closing in: a glowing wall far behind the town silhouettes
+    this.zone = new THREE.ShaderMaterial({ vertexShader: zoneVS, fragmentShader: zoneFS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.BackSide,
+      uniforms: { uColor: { value: new THREE.Color(0xff7a32) }, uI: { value: 0.24 }, uT: { value: 0 } } });
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(17, 17, 16, 96, 1, true), this.zone); wall.position.y = 8; s.add(wall);
     // background silhouettes: distant blocks/containers fading into fog
     const blockMat = new THREE.MeshStandardMaterial({ color: 0x0e1218, roughness: 0.9 });
     const rnd = mulberry(7);
@@ -152,12 +169,14 @@ export class MenuBackground {
 
   private resize() {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
-    if (!w || !h) return;
+    if (!w || !h || this.disposed) return;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    // push the subject toward the left on wide screens (RTL nav occupies the right)
-    const off = w / h > 1.25 ? (w < 1000 ? 0.3 : this.offset) : 0;
-    this.camera.setViewOffset(w, h, w * off, 0, w, h);
+    // wide screens: push the subject away from the menu column (it sits on the inline-start side: right in Arabic, left in English);
+    // portrait: lift the subject into the upper part (the menu fills the bottom)
+    const off = w / h > 1.25 ? (w < 1000 ? 0.3 : this.offset) * (isAr() ? 1 : -1) : 0;
+    const offY = w / h < 0.9 ? h * 0.2 : 0;
+    this.camera.setViewOffset(w, h, w * off, offY, w, h);
     this.camera.updateProjectionMatrix();
   }
 
@@ -172,6 +191,7 @@ export class MenuBackground {
     this.camera.position.set(Math.sin(a) * r, 1.25 + Math.sin(t * 0.21 * speed) * 0.12, -Math.cos(a) * r);
     this.camera.lookAt(0, 1.25, 0);
     for (const m of this.shafts) m.uniforms.uT.value = t;
+    if (this.zone) this.zone.uniforms.uT.value = t * speed;
     const p = this.dust.geometry.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) {
       const sd = this.dustSeeds[i];
@@ -184,7 +204,7 @@ export class MenuBackground {
 
   dispose() {
     if (this.disposed) return; this.disposed = true;
-    cancelAnimationFrame(this.raf); this.ro?.disconnect();
+    cancelAnimationFrame(this.raf); this.ro?.disconnect(); this.unLang();
     if (this.gun) { disposeWeapon(this.gun); this.gun = null; }
     disposeTree(this.scene);
     for (const t of this.textures) t.dispose();

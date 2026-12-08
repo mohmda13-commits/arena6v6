@@ -2,7 +2,7 @@
 // name tag). Geometry (one per weapon) and materials (one per team) are built lazily and shared by every soldier.
 // Pose is procedural: 2-bone IK legs (run cycle, crouch, slide), IK arms holding the weapon, aim pitch, death fall.
 import * as THREE from 'three';
-import { Geo, PAL, rbox, limb, paletteMaterial } from './weapon-kit';
+import { Geo, PAL, rbox, limb, paletteMaterial, OUTFIT_COUNT } from './weapon-kit';
 import { design } from './weapon-models';
 
 // ------------------------------------------------------------------ skeleton
@@ -96,7 +96,7 @@ function shared(): Shared {
     const gunPos = pistol ? new THREE.Vector3(0.05, -0.03, -0.44) : new THREE.Vector3(0.11, 0.02 + (grip.y - d.stock.y), 0.03 - (d.stock.z - grip.z));
     weap.push({ grip, support: d.handL.q.clone().sub(grip).addScaledVector(d.handL.palm, -0.03), muzzle: d.muzzle.clone().sub(grip), gunPos, pistol });
   }
-  return (S = { body: g, geos: [], mats: [paletteMaterial(0, { cloth: true, normalScale: 0.6, emissive: 2.5 }), paletteMaterial(1, { cloth: true, normalScale: 0.6, emissive: 2.5 })], inverses, weap });
+  return (S = { body: g, geos: [], mats: [] as THREE.Material[], inverses, weap });
 }
 /** Body + weapon merged geometry (cached per weapon). */
 function geometryFor(w: number) {
@@ -131,16 +131,18 @@ export class Character {
   private b: THREE.Bone[] = [];
   private w = 0; private phase = 0; private spd = 0; private crouchT = 0; private slideT = 0; private sprintT = 0; private fallDir = 1; private t = 0;
 
-  constructor(public team: number, name: string) {
+  constructor(public outfit: number, name: string) {
     const s = shared();
+    const o = ((outfit | 0) % OUTFIT_COUNT + OUTFIT_COUNT) % OUTFIT_COUNT;
+    s.mats[o] ??= paletteMaterial(o, { cloth: true, normalScale: 0.6, emissive: 1.2 });
     BONES.forEach(([p, x, y, z], i) => { const bn = new THREE.Bone(); bn.position.set(x, y, z); this.b.push(bn); if (p >= 0) this.b[p].add(bn); });
-    this.mesh = new THREE.SkinnedMesh(geometryFor(0), s.mats[team ? 1 : 0]);
+    this.mesh = new THREE.SkinnedMesh(geometryFor(0), s.mats[o]);
     this.mesh.add(this.b[0]);
     this.mesh.bind(new THREE.Skeleton(this.b, s.inverses), new THREE.Matrix4());
     this.mesh.boundingSphere = SPHERE; this.mesh.castShadow = true; this.mesh.receiveShadow = true;
     this.pose.add(this.mesh); this.root.add(this.pose);
     this.b[B.gun].add(this.muzzle);
-    this.tag = makeTag(name, team); this.tag.position.y = 2.15; this.root.add(this.tag);
+    this.tag = makeTag(name); this.tag.position.y = 2.15; this.tag.visible = false; this.root.add(this.tag);
     this.setWeapon(0);
     this.update(0, 0, 0, true, 0);
   }
@@ -152,7 +154,7 @@ export class Character {
     this.muzzle.position.copy(shared().weap[w].muzzle);
   }
 
-  setName(name: string) { const old = this.tag; this.tag = makeTag(name, this.team); this.tag.position.y = 2.15; this.root.remove(old); disposeTag(old); this.root.add(this.tag); }
+  setName(name: string) { const old = this.tag, vis = old.visible; this.tag = makeTag(name); this.tag.position.y = 2.15; this.tag.visible = vis; this.root.remove(old); disposeTag(old); this.root.add(this.tag); }
 
   /** speed: horizontal m/s, pitch: aim (rad, + up), stance: 0 stand, 1 crouch, 2 slide. */
   update(dt: number, speed: number, pitch: number, alive: boolean, stance = 0) {
@@ -256,15 +258,15 @@ export class Character {
     b[ua + 1].quaternion.setFromUnitVectors(DOWN, _d);
   }
 
-  dispose() { disposeTag(this.tag); this.root.removeFromParent(); }
+  dispose() { disposeTag(this.tag); this.mesh.skeleton.dispose(); this.root.removeFromParent(); }
 }
 
-function makeTag(name: string, team: number) {
+function makeTag(name: string) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 48;
   const g = c.getContext('2d')!;
   g.font = 'bold 28px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(name, 128, 24);
-  g.fillStyle = team === 0 ? '#8cc4ff' : '#ff9d8f'; g.fillText(name, 128, 24);
+  g.fillStyle = '#ffe2a8'; g.fillText(name, 128, 24);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
   s.scale.set(1.6, 0.3, 1); s.renderOrder = 10;
