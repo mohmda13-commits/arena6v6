@@ -57,6 +57,8 @@ npm run test:online                    # real WebSocket clients vs the Node serv
 npx tsx tests/cf-worker.test.ts        # the real Worker + Durable Object in workerd (wrangler dev --local)
 npm run build && npx tsx tests/browser-br.ts out/   # desktop + phone Chromium play full matches through the real UI,
                                        # quality presets, memory across matches, console errors (screenshots in out/)
+npx tsx tests/browser-layout.ts out/   # HUD/lobby/results layout on 7 device profiles (iPhone SE … iPad, desktop,
+                                       # portrait) with full 12-player rooms, Arabic and English UI
 npx tsx tests/map-check.ts             # map data: free and spread start points, reachable loot, raycast consistency
 ```
 Dev pages: `play.html?room=test&q=high` (join a room without menus), `preview.html` (map viewer).
@@ -69,7 +71,7 @@ server/      dev-node.ts, prod-node.ts, node-rooms.ts (Node.js servers running t
 client/src   main.ts (splash → intro → menu → room), ui/ (menus, intro, 3D menu background), app.ts (match client),
              hud.ts + hud.css (HUD, lobby, spectator, results), net.ts, input.ts, loot.ts, zone.ts, effects.ts,
              audio.ts (synthesized spatial SFX), characters.ts, weapon*.ts, maps/ (procedural Sarab town visuals)
-tests/       br.test.ts, online.test.ts, cf-worker.test.ts, browser-br.ts, map-check.ts, lib/client.ts
+tests/       br.test.ts, online.test.ts, cf-worker.test.ts, browser-br.ts, browser-layout.ts, map-check.ts, lib/client.ts
 ```
 
 ## Controls
