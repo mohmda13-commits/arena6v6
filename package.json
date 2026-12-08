@@ -11,7 +11,9 @@
     "deploy": "vite build && wrangler deploy",
     "build:offline": "VITE_OFFLINE=1 vite build --outDir ../dist-offline",
     "build:single": "VITE_OFFLINE=1 vite build -c vite.single.config.ts && python3 tools/inline.py",
-    "test:online": "tsx tests/online.test.ts"
+    "test:online": "tsx tests/online.test.ts",
+    "package:online": "bash tools/package-online.sh",
+    "start": "node release/arena6v6-online/server.cjs"
   },
   "dependencies": {
     "three": "^0.187.0"

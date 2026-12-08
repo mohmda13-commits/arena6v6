@@ -1,0 +1,9 @@
+{
+  "name": "arena6v6-online",
+  "version": "3.0.0",
+  "private": true,
+  "description": "ARENA 6v6 - online browser FPS (game files + realtime WebSocket server on one port)",
+  "main": "server.cjs",
+  "scripts": { "start": "node server.cjs" },
+  "engines": { "node": ">=18" }
+}

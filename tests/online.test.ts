@@ -68,10 +68,19 @@ async function walk(c: Client, tx: number, tz: number) {
   }
   return false;
 }
+// nearest nav node that can be walked to in a straight line (spawns often have cover right in front)
+function reachableNode(x: number, y: number, z: number) {
+  const order = nav.map((n, i) => [Math.hypot(n.x - x, n.z - z), i]).sort((a, b) => a[0] - b[0]);
+  for (const [d, i] of order.slice(0, 12)) {
+    const ux = (nav[i].x - x) / (d || 1), uz = (nav[i].z - z) / (d || 1), px = -uz * 0.45, pz = ux * 0.45;
+    if ([-1, 0, 1].every((o) => world.raycast(x + px * o, y + 0.6, z + pz * o, ux, 0, uz, d + 0.4) >= d)) return i;
+  }
+  return nearestNode(nav, x, z);
+}
 async function route(c: Client, node: number) {
   for (let k = 0; k < 4; k++) {
     while (!c.me()[7]) await sleep(100);
-    const p = c.me(), path = findPath(nav, nearestNode(nav, p[1], p[3]), node);
+    const p = c.me(), path = findPath(nav, reachableNode(p[1], p[2], p[3]), node);
     let okp = path.length > 0;
     for (const n of path) { if (!okp) break; okp = await walk(c, nav[n].x, nav[n].z); }
     if (okp && c.me()[7]) return true;

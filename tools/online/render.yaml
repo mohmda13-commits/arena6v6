@@ -1,0 +1,9 @@
+# Render Blueprint: New > Blueprint > pick this repo. Free web service with WebSocket support.
+services:
+  - type: web
+    name: arena6v6
+    runtime: node
+    plan: free
+    buildCommand: "echo no build needed"
+    startCommand: "node server.cjs"
+    healthCheckPath: /health

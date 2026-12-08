@@ -22,8 +22,11 @@ export class Net implements Transport {
   constructor(private room: string, private name: string, private w = 0, private map = '') { this.open(); }
 
   private url() {
+    // server address: <meta name="arena-server" content="wss://host/ws"> in index.html (when the game files and the
+    // game server are on different hosts) > build-time VITE_WS_URL > same host as the page (default)
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="arena-server"]')?.content.trim();
     const env = (import.meta as any).env?.VITE_WS_URL as string | undefined;
-    const base = env || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+    const base = meta || env || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
     return `${base}?room=${encodeURIComponent(this.room)}${this.map ? '&map=' + encodeURIComponent(this.map) : ''}`;
   }
 
