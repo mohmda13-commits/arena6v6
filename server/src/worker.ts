@@ -20,8 +20,10 @@ export class MatchRoom {
   game: Game | null = null;
   constructor(private state: DurableObjectState) {}
   async fetch(req: Request): Promise<Response> {
-    const room = new URL(req.url).searchParams.get('room') || 'main';
-    this.game ??= new Game(room);
+    const q = new URL(req.url).searchParams;
+    const room = q.get('room') || 'main';
+    // first connection decides the room's map; quick play ('main') rotates maps between matches
+    this.game ??= new Game(room, { map: q.get('map') || 'industrial', rotate: room === 'main' });
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     server.accept();

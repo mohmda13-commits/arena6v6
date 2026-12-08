@@ -13,7 +13,7 @@ export class Sfx {
       if (!this.ctx) {
         const AC = window.AudioContext || (window as any).webkitAudioContext;
         this.ctx = new AC();
-        this.master = this.ctx.createGain(); this.master.gain.value = this.volume;
+        this.master = this.ctx.createGain(); this.master.gain.value = this.volume * 0.7;
         const comp = this.ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6;
         this.master.connect(comp).connect(this.ctx.destination);
         const n = this.ctx.sampleRate * 0.6; this.noise = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
@@ -79,6 +79,23 @@ export class Sfx {
   swap() { this.click(1500, 0.2); this.click(2500, 0.2, 0.12); }
   dry() { this.click(3000, 0.15); }
   medal() { if (!this.ctx) return; const t = this.ctx.currentTime; [523, 659, 784].forEach((f, i) => this.tone(t + i * 0.06, f, f, 0.18, 0.18, 'triangle')); }
-  step(vol = 0.06) { if (!this.ctx) return; this.noiseHit(this.ctx.currentTime, 0.05, 300 + Math.random() * 200, 1, vol, 'lowpass'); }
+  setVolume(v: number) { this.volume = v; if (this.ctx) this.master.gain.value = v * 0.7; }
+  /** Footstep tuned per surface. */
+  step(surface: string = 'concrete', vol = 0.06) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, j = 0.85 + Math.random() * 0.3;
+    switch (surface) {
+      case 'sand': this.noiseHit(t, 0.09, 900 * j, 0.6, vol * 1.1, 'bandpass'); this.noiseHit(t + 0.02, 0.06, 2500 * j, 0.8, vol * 0.5, 'highpass'); break;
+      case 'grass': this.noiseHit(t, 0.08, 1800 * j, 0.5, vol * 0.9, 'bandpass'); this.noiseHit(t, 0.05, 300, 1, vol * 0.5, 'lowpass'); break;
+      case 'dirt': this.noiseHit(t, 0.07, 500 * j, 0.8, vol * 1.2, 'bandpass'); break;
+      case 'metal': this.noiseHit(t, 0.04, 2200 * j, 4, vol * 1.1, 'bandpass'); this.tone(t, 340 * j, 300 * j, 0.12, vol * 0.5, 'triangle'); break;
+      case 'wood': this.noiseHit(t, 0.05, 700 * j, 2, vol * 1.2, 'bandpass'); this.tone(t, 160 * j, 120, 0.07, vol * 0.8); break;
+      case 'tile': this.noiseHit(t, 0.03, 3000 * j, 2, vol * 0.9, 'bandpass'); this.tone(t, 900 * j, 700, 0.03, vol * 0.3, 'square'); break;
+      default: this.noiseHit(t, 0.05, (300 + Math.random() * 200), 1, vol * 1.2, 'lowpass'); this.noiseHit(t, 0.02, 2600 * j, 1, vol * 0.35, 'highpass');
+    }
+  }
+  land(surface: string, k: number) { if (!this.ctx) return; this.step(surface, 0.12 + k * 0.2); this.tone(this.ctx.currentTime, 110, 50, 0.15, 0.25 * k); }
+  slide(surface: string) { if (!this.ctx) return; const t = this.ctx.currentTime; this.noiseHit(t, 0.5, surface === 'metal' ? 2500 : 900, 0.4, 0.18, 'bandpass'); }
+  stanceTick() { this.click(600, 0.08); }
 }
 export const sfx = new Sfx();

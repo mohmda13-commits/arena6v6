@@ -1,7 +1,15 @@
-// Single WebSocket connection with automatic reconnect (never more than one socket alive).
+// Single WebSocket connection with automatic reconnect (never more than one socket alive),
+// or LocalNet which runs the authoritative server inside the browser (bots mode / offline build).
 import type { C2S, S2C } from '../../shared/protocol';
+import type { GameOptions } from '../../server/src/game';
 
-export class Net {
+export interface Transport {
+  connected: boolean; ping: number;
+  onMsg: (m: S2C) => void; onStatus: (s: string) => void;
+  send(m: C2S): void; close(): void;
+}
+
+export class Net implements Transport {
   private ws: WebSocket | null = null;
   private closed = false;
   private retry = 0;
@@ -11,18 +19,19 @@ export class Net {
   onMsg: (m: S2C) => void = () => {};
   onStatus: (s: string) => void = () => {};
 
-  constructor(private room: string, private name: string, private w = 0) { this.open(); }
+  constructor(private room: string, private name: string, private w = 0, private map = '') { this.open(); }
 
   private url() {
     const env = (import.meta as any).env?.VITE_WS_URL as string | undefined;
     const base = env || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
-    return `${base}?room=${encodeURIComponent(this.room)}`;
+    return `${base}?room=${encodeURIComponent(this.room)}${this.map ? '&map=' + encodeURIComponent(this.map) : ''}`;
   }
 
   private open() {
     if (this.closed) return;
     if (this.ws) { this.ws.onclose = null; this.ws.close(); }
-    const ws = new WebSocket(this.url());
+    let ws: WebSocket;
+    try { ws = new WebSocket(this.url()); } catch { this.onStatus('تعذر الاتصال بالسيرفر'); return; }
     this.ws = ws;
     ws.onopen = () => {
       this.connected = true; this.retry = 0; this.onStatus('');
@@ -48,20 +57,22 @@ export class Net {
   close() { this.closed = true; clearTimeout(this.timer); if (this.ws) { this.ws.onclose = null; this.ws.close(); } this.ws = null; }
 }
 
-/** Offline mode: runs the authoritative server (Game + bots) inside the browser, same protocol. */
-export class LocalNet {
+/** Runs the authoritative server (Game + bots) inside the browser, same protocol (no network cost). */
+export class LocalNet implements Transport {
   connected = true; ping = 0;
   onMsg: (m: S2C) => void = () => {};
   onStatus: (s: string) => void = () => {};
-  private game: any; private handler: ((raw: string) => void) | null = null; private conn: any;
-  constructor(_room: string, private name: string, private w = 0) {
+  game: any; private handler: ((raw: string) => void) | null = null; private conn: any; private closed = false;
+  constructor(private name: string, private w: number, opts: GameOptions) {
     import('../../server/src/game').then(({ Game }) => {
-      this.game = new Game('offline');
-      this.conn = { send: (s: string) => this.onMsg(JSON.parse(s)), close: () => {} };
+      if (this.closed) return;
+      this.game = new Game('local', opts);
+      // deliver asynchronously like a socket would (avoids re-entrancy into the client)
+      this.conn = { send: (s: string) => queueMicrotask(() => !this.closed && this.onMsg(JSON.parse(s))), close: () => {} };
       this.handler = this.game.connect(this.conn);
       this.handler!(JSON.stringify({ t: 'join', name: this.name, token: '', w: this.w }));
     });
   }
   send(m: C2S) { this.handler?.(JSON.stringify(m)); }
-  close() { this.game?.disconnect(this.conn); this.game?.stop(); this.handler = null; }
+  close() { this.closed = true; this.game?.disconnect(this.conn); this.game?.stop(); this.handler = null; this.game = null; }
 }

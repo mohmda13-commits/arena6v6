@@ -1,0 +1,8 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Weapons preview</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{display:block;width:100%;height:100%}
+#i{position:fixed;left:8px;top:8px;color:#fff;font:12px monospace;background:#0008;padding:4px 8px;white-space:pre}
+#xh{position:fixed;left:50%;top:50%;width:0;height:0;pointer-events:none}
+#xh:before,#xh:after{content:'';position:absolute;background:#0f0}
+#xh:before{left:-14px;top:0;width:28px;height:1px}#xh:after{left:0;top:-14px;width:1px;height:28px}</style>
+</head><body><canvas id="c"></canvas><div id="xh"></div><div id="i"></div><script type="module" src="./src/weapons-preview.ts"></script></body></html>

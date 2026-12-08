@@ -2,61 +2,25 @@
 <html lang="ar">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-<meta name="theme-color" content="#0d1420" />
-<title>Arena 6v6</title>
-<meta name="claude:search" content="A small first-person 3D shooter in the browser: blue team versus red team, 6 versus 6, in an industrial yard with containers, warehouses and crates. You play with bots, aim with the mouse or touch controls, and the team with the most kills after five minutes wins. Arena FPS, team deathmatch." />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="theme-color" content="#06090e" />
+<title>ARENA 6v6</title>
+<meta name="claude:search" content="ARENA 6v6: a first-person 3D team shooter in the browser. Blue versus red, 6 versus 6, on three maps (desert village, industrial yard, forest outpost). Play online in quick play or private rooms with an invite link, or offline against bots with adjustable count, difficulty and match length. Arabic-first menus with a weapon loadout, settings and a player profile." />
 <link rel="stylesheet" href="./src/style.css" />
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="menu" class="screen">
-  <div class="card">
-    <h1>ARENA <span>6v6</span></h1>
-    <p class="sub">ساحة صناعية • مباراة 5 دقائق • أزرق ضد أحمر</p>
-    <input id="name" maxlength="16" placeholder="اسمك" autocomplete="off" />
-    <div class="lbl">اختر سلاحك الأساسي <small>(+ مسدس P9 ثانوي)</small></div>
-    <div id="loadout" class="loadout"></div>
-    <button id="play" class="primary">العب الآن</button>
-    <div class="row">
-      <button id="newroom">غرفة خاصة جديدة</button>
-      <button id="copy">نسخ رابط الدعوة</button>
-    </div>
-    <div class="row small">
-      <label>الرسوميات
-        <select id="quality"><option value="auto">تلقائي</option><option value="medium">متوسطة</option><option value="low">منخفضة</option></select>
-      </label>
-      <span id="roomlbl"></span>
-    </div>
-    <p class="help">WASD حركة • نقر أيسر إطلاق • نقر أيمن تصويب دقيق • Shift ركض • Space قفز • R تعبئة • 1/2/Q تبديل السلاح • Tab النتائج</p>
-    <p id="msg"></p>
+<div id="ui" dir="rtl">
+  <div class="bg" aria-hidden="true"><div class="bg-shade"></div></div>
+  <div id="splash" class="splash" role="button" tabindex="0" aria-label="اضغط للبدء">
+    <div class="sp-grid" aria-hidden="true"></div>
+    <div class="sp-logo"><b dir="ltr">ARENA 6v6</b></div>
+    <div class="sp-cta"><span class="sp-ring" aria-hidden="true"></span><b>اضغط للبدء</b><small dir="ltr">TAP OR PRESS ANY KEY</small></div>
+    <p class="sp-hint">يُفضّل تشغيل الصوت لتجربة كاملة</p>
   </div>
+  <noscript><p class="nojs">يتطلب هذا الموقع تفعيل JavaScript.</p></noscript>
 </div>
-<div id="hud" class="hidden">
-  <div id="scope"><div class="ring"></div></div>
-  <div id="lowhp"></div>
-  <div id="dmg"></div>
-  <div id="dmgdirs"></div>
-  <canvas id="minimap" width="140" height="140"></canvas>
-  <div id="top"><div class="sc blue" id="sb">0</div><div id="timer">5:00</div><div class="sc red" id="sr">0</div></div>
-  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
-  <div id="hitm"><i></i><i></i><i></i><i></i></div>
-  <div id="xptotal"></div>
-  <div id="xpbox"></div>
-  <div id="medal"></div>
-  <div id="feed"></div>
-  <div id="bl"><div id="hpnum">100</div><div id="hpbar"><div id="hpfill"></div></div></div>
-  <div id="br"><div id="wslots"></div><div id="wname"></div><div id="ammo"><span id="mag">30</span><span class="sep">/</span><span id="res">120</span></div><div id="pips"></div><div id="rel" class="hidden"></div></div>
-  <div id="info"></div>
-  <div id="dead" class="hidden"><div id="deadtxt"></div><div class="lbl">السلاح عند العودة</div><div id="deadload" class="loadout mini"></div></div>
-  <div id="banner" class="hidden"></div>
-  <div id="board" class="hidden"></div>
-  <div id="touch" class="hidden">
-    <div id="joy"><div id="knob"></div></div>
-    <button id="tfire">🔫</button><button id="tads">◎</button><button id="tjump">⤒</button><button id="treload">R</button><button id="tswap">⇄</button>
-  </div>
-  <div id="clickto" class="hidden">انقر للعب</div>
-</div>
+<div id="hud" class="hidden"></div>
 <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

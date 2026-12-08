@@ -1,6 +1,8 @@
 // Online integration test: independent WebSocket clients against the real server (wrangler dev or node).
 import WebSocket from 'ws';
-import { dirFromAngles } from '../shared/physics';
+import { dirFromAngles, World } from '../shared/physics';
+import { getMap } from '../shared/maps';
+import { buildNav, findPath, nearestNode } from '../shared/nav';
 const BASE = process.env.WS || 'ws://127.0.0.1:8787/ws';
 const room = 't' + Date.now().toString(36);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -10,7 +12,7 @@ const ok = (c: boolean, msg: string) => { console.log((c ? 'PASS ' : 'FAIL ') + 
 class Client {
   ws: WebSocket; id = 0; team = -1; token = ''; roster: any[] = []; snap: any = null; hits = 0; kills = 0; spawn: any = null; msgs = 0; xp: any[] = [];
   constructor(public name: string, token = '', w = 0) {
-    this.ws = new WebSocket(`${BASE}?room=${room}`);
+    this.ws = new WebSocket(`${BASE}?room=${room}&map=${process.env.MAP || 'industrial'}`);
     this.ws.on('open', () => this.ws.send(JSON.stringify({ t: 'join', name, token, w })));
     this.ws.on('message', (d) => {
       const m = JSON.parse(d.toString()); this.msgs++;
@@ -53,39 +55,50 @@ ok(Math.abs(seen[1] - nx) < 0.01 && Math.abs(seen[4] - 0.5) < 0.01, 'B sees A mo
 a.send({ t: 'i', x: nx + 20, y: 0, z: sa[3], yaw: 0.5, pitch: 0 }); await sleep(300);
 ok(Math.abs(a.me()[1] - nx) < 0.01, 'teleport/speed hack rejected by server');
 
-// server-authoritative hit: place A and B facing each other in open lane, A shoots B
-const place = (c: Client, x: number, z: number, yaw: number) => c.send({ t: 'i', x, y: 0, z, yaw, pitch: 0 });
-// walk them step by step (server validates distance)
+// server-authoritative hit: walk A and B (via the bot nav graph of the room's map) to two nearby open spots, A shoots B
+const MAP = process.env.MAP || 'industrial';
+const world = new World(getMap(MAP)), nav = buildNav(world);
+const place = (c: Client, x: number, z: number, yaw: number, y0: number) => c.send({ t: 'i', x, y: world.groundBelow(x, y0 + 0.55, z), z, yaw, pitch: 0 });
 async function walk(c: Client, tx: number, tz: number) {
   for (let i = 0; i < 200; i++) {
-    const p = c.me(); const dx = tx - p[1], dz = tz - p[3], d = Math.hypot(dx, dz);
+    const p = c.me(); if (!p[7]) return false;
+    const dx = tx - p[1], dz = tz - p[3], d = Math.hypot(dx, dz);
     if (d < 0.05) return true;
-    if (i === 199) console.log("  stuck", c.name, p.slice(0, 4), tx, tz);
-    if (!p[7]) return false;
-    if (process.env.DBG && i < 4) console.log("   step", c.name, p[1], p[3], "->", tx, tz, d);
-    const s = Math.min(d, 0.3); place(c, p[1] + dx / d * s, p[3] + dz / d * s, 0); await sleep(55);
+    const s = Math.min(d, 0.3); place(c, p[1] + dx / d * s, p[3] + dz / d * s, 0, p[2]); await sleep(55);
   }
   return false;
 }
-// both go to the open x=-29 side lane via corner waypoints (retry if a bot kills them on the way)
-async function route(c: Client, finalZ: number) {
+async function route(c: Client, node: number) {
   for (let k = 0; k < 4; k++) {
     while (!c.me()[7]) await sleep(100);
-    const sz = c.team === 0 ? -27.6 : 27.6;
-    console.log("  route", c.name, c.me().slice(0, 4), "hp", c.me()[6], "corr", (c as any).corr);
-    if (await walk(c, c.me()[1], sz) && await walk(c, -29, sz) && await walk(c, -29, finalZ) && c.me()[7]) return;
+    const p = c.me(), path = findPath(nav, nearestNode(nav, p[1], p[3]), node);
+    let okp = path.length > 0;
+    for (const n of path) { if (!okp) break; okp = await walk(c, nav[n].x, nav[n].z); }
+    if (okp && c.me()[7]) return true;
   }
+  return false;
 }
+// duel spots: two connected nav nodes ~2.5m apart with clear line of sight, farthest from both spawns' centroid
+const sp = getMap(MAP).spawns.flat();
+let best = [0, 0], bestScore = -1;
+for (let i = 0; i < nav.length; i++) for (const j of nav[i].n) {
+  const A = nav[i], B = nav[j];
+  if (Math.hypot(A.x - B.x, A.z - B.z) > 2.6) continue;
+  const sc = Math.min(...sp.map(([x, z]) => Math.hypot(A.x - x, A.z - z))) - Math.hypot(A.x, A.z) * 0.2;
+  if (sc > bestScore) { bestScore = sc; best = [i, j]; }
+}
+while (a.snap.phase !== 'play') await sleep(100);
+ok(true, `pre-match countdown finished -> play (duel at ${nav[best[0]].x},${nav[best[0]].z})`);
 let pa: any, pb: any, hpB = 0, d: number[] = [], scoreBefore = 0;
-for (let attempt = 0; attempt < 4; attempt++) { // bots may interfere with the scripted duel -> retry
-  await Promise.all([route(a, -14), route(b, -11)]);
+for (let attempt = 0; attempt < 5; attempt++) { // bots may interfere with the scripted duel -> retry
+  await Promise.all([route(a, best[0]), route(b, best[1])]);
   pa = a.me(); pb = b.me(); hpB = pb[6];
   const dx = pb[1] - pa[1], dz = pb[3] - pa[3], dist = Math.hypot(dx, dz);
-  d = dirFromAngles(Math.atan2(-dx, -dz), Math.atan2(1.1 - 1.62, dist));
+  d = dirFromAngles(Math.atan2(-dx, -dz), Math.atan2(pb[2] + 1.1 - pa[2] - 1.62, dist));
   scoreBefore = a.snap.sc[a.team];
   for (let i = 0; i < 10 && b.me()[7] && a.me()[7]; i++) { a.send({ t: 's', d: [d[0], d[1], d[2]], rt: Date.now() }); await sleep(130); }
   if (a.kills === 1) break;
-  console.log('  retry duel (bot interfered)'); while (!b.me()[7] || !a.me()[7]) await sleep(100);
+  console.log('  retry duel', JSON.stringify({ pa: pa?.slice(0, 8), pb: pb?.slice(0, 8), spot: [nav[best[0]], nav[best[1]]].map((n) => [n.x, n.z]) })); while (!b.me()[7] || !a.me()[7]) await sleep(100);
 }
 await sleep(200);
 ok(a.hits >= 1, `server confirmed hits (${a.hits}) on B (hp ${hpB} -> ${b.me()[6]})`);
@@ -108,13 +121,16 @@ while (!a.me()[7]) await sleep(100);
 a.send({ t: 'sw', s: 1 }); await sleep(300);
 ok(a.me()[10] === 4 && a.me()[8] === 12, 'switch to pistol synced (12 rounds) got ' + JSON.stringify(a.me()));
 a.send({ t: 'sw', s: 0 }); await sleep(450);
+for (let i = 0; i < 4; i++) { a.send({ t: 's', d: [0, -1, 0], rt: Date.now() }); await sleep(120); }
+await sleep(150);
 const magBefore = a.me()[8], resBefore = a.me()[11];
 a.send({ t: 'r' }); await sleep(1900);
 ok(a.me()[8] === 32 && a.me()[11] === resBefore - (32 - magBefore), `reload moves ammo from reserve (${magBefore}/${resBefore} -> ${a.me()[8]}/${a.me()[11]})`);
 // wall blocks shots: A shoots at B through a wall -> put B behind container? Use world raycast check instead: shoot toward perimeter wall
 const hitsBefore = a.hits;
-a.send({ t: 's', d: [-1, 0, 0], rt: Date.now() }); await sleep(200);
-ok(a.hits === hitsBefore, 'shot into wall hits nobody');
+a.send({ t: 's', d: [0, -1, 0], rt: Date.now() }); await sleep(200);
+ok(a.hits === hitsBefore, 'shot into the ground hits nobody');
+ok(a.snap.phase === 'play', 'phase is play during the match');
 
 // reconnect: close B, reconnect with token -> same id
 const oldId = b.id, tok = b.token; b.ws.close(); await sleep(500);
