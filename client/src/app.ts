@@ -194,7 +194,13 @@ export class App implements GameHandle {
     h.onAgain = () => { if (this.againSent) return; this.againSent = true; this.net.send({ t: 'again' }); h.endReady(); };
     h.onMenu = () => this.exit(true);
     h.onTeam = () => this.net.send({ t: 'team', tm: 1 - this.myTeam });
-    h.onBots = () => this.net.send({ t: 'bots', on: !this.lastLobby?.bots });
+    // one lobby button for the bots: normal -> hard -> expert -> off -> easy -> normal ...
+    h.onBots = () => {
+      const lb = this.lastLobby; if (!lb) return;
+      if (!lb.bots) { this.net.send({ t: 'blvl', l: 0 }); this.net.send({ t: 'bots', on: true }); }
+      else if ((lb.bl ?? 1) >= 3) this.net.send({ t: 'bots', on: false });
+      else this.net.send({ t: 'blvl', l: (lb.bl ?? 1) + 1 });
+    };
     h.onClass = (c) => this.setClass(c);
     h.onBoard = (open) => { this.boardToggle = open; this.boardT = 0; };
     h.onRetry = () => this.net.reconnect();
@@ -320,7 +326,7 @@ export class App implements GameHandle {
     if (this.view !== 'lobby') this.setView('lobby');
     const mine = m.pl.find((p: LobbyPlayer) => p.id === this.myId);
     if (mine) this.myTeam = mine.tm;
-    this.hud.lobby({ room: this.net.room, pub: this.pub, st: m.st, left: m.left, host: m.host, me: this.myId, myTeam: this.myTeam, cls: this.cls, pl: m.pl, min: m.min, max: m.max, ts: m.ts, link: this.inviteLink(), bots: !!m.bots });
+    this.hud.lobby({ room: this.net.room, pub: this.pub, st: m.st, left: m.left, host: m.host, me: this.myId, myTeam: this.myTeam, cls: this.cls, pl: m.pl, min: m.min, max: m.max, ts: m.ts, link: this.inviteLink(), bots: !!m.bots, bl: m.bl ?? 1 });
     if (m.st === 'countdown') {
       if (m.left <= 5 && m.left !== this.lastBeep) { this.lastBeep = m.left; sfx.beep(false); }
     } else this.lastBeep = -1;
@@ -366,7 +372,7 @@ export class App implements GameHandle {
     if (this.selfChar && this.hasBody) {
       const sc = this.selfChar; sc.root.position.set(this.me.x, this.me.y, this.me.z); sc.root.rotation.y = this.me.yaw;
       const w = this.inv?.sl[this.cur]?.[0]; if (w !== undefined) sc.setWeapon(w);
-      sc.deadT = -1; sc.root.visible = wasAlive;
+      sc.revive(); sc.root.visible = wasAlive;
     }
     this.lookAt.set(this.me.x, this.me.y + 0.4, this.me.z);
     const mine = this.roster.get(this.myId);
@@ -444,6 +450,7 @@ export class App implements GameHandle {
         const r = this.remotes.get(id); if (!r) return;
         r.dead = false; r.buf = []; r.seen = false; r.alive = true;
         r.x = e[2] as number; r.y = e[3] as number; r.z = e[4] as number; r.yaw = e[5] as number;
+        r.char.revive(); r.char.root.visible = false; // standing again, hidden until its first snapshot
         r.char.root.position.set(r.x, r.y, r.z); r.char.root.rotation.y = r.yaw;
         break;
       }
@@ -717,22 +724,24 @@ export class App implements GameHandle {
     for (const r of this.remotes.values()) {
       const b = r.buf; if (!b.length) { if (!r.seen) r.char.root.visible = false; continue; }
       while (b.length > 2 && b[1].t <= rt) b.shift();
-      let s: PState, x: number, y: number, z: number, yaw: number, pitch: number;
+      let s: PState, x: number, y: number, z: number, yaw: number, pitch: number, snapSpd = -1;
       if (b.length >= 2 && b[0].t <= rt) {
         const a = b[0].s; s = b[1].s;
         const k = Math.min(1, (rt - b[0].t) / Math.max(1, b[1].t - b[0].t));
+        // real ground speed between the two snapshots (frame-rate independent; drives the gait)
+        snapSpd = Math.hypot(s[1] - a[1], s[3] - a[3]) / Math.max(0.001, (b[1].t - b[0].t) / 1000);
         x = a[1] + (s[1] - a[1]) * k; y = a[2] + (s[2] - a[2]) * k; z = a[3] + (s[3] - a[3]) * k;
         let dy = s[4] - a[4]; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
         yaw = a[4] + dy * k; pitch = a[5] + (s[5] - a[5]) * k;
-        if (Math.hypot(s[1] - a[1], s[3] - a[3]) > 4) { x = s[1]; y = s[2]; z = s[3]; } // teleport / respawn / correction
+        if (Math.hypot(s[1] - a[1], s[3] - a[3]) > 4) { x = s[1]; y = s[2]; z = s[3]; snapSpd = 0; } // teleport / respawn / correction
       } else { s = b[0].s; x = s[1]; y = s[2]; z = s[3]; yaw = s[4]; pitch = s[5]; }
       const srvAlive = !!(s[6] & F_ALIVE);
       const alive = srvAlive && !r.dead;
       if (!r.seen) {
         if (!srvAlive) { r.char.root.visible = false; continue; } // not in the arena (disconnected / waiting to respawn)
-        r.seen = true; r.x = x; r.y = y; r.z = z; r.char.deadT = -1;
+        r.seen = true; r.x = x; r.y = y; r.z = z; r.char.revive(); // respawned: stand up (clears the death fall)
       }
-      const moved = Math.hypot(x - r.x, z - r.z), spd = moved / Math.max(dt, 1e-3), vy = (y - r.y) / Math.max(dt, 1e-3);
+      const moved = Math.hypot(x - r.x, z - r.z), spd = snapSpd >= 0 ? snapSpd : moved / Math.max(dt, 1e-3), vy = (y - r.y) / Math.max(dt, 1e-3);
       if (alive || !r.dead) { r.x = x; r.y = y; r.z = z; r.yaw = yaw; r.pitch = pitch; }
       r.alive = alive; r.stance = s[8] ?? 0;
       if (alive) { r.char.root.visible = true; r.char.root.position.set(r.x, r.y, r.z); r.char.root.rotation.y = r.yaw; }

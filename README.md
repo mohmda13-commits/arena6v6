@@ -1,4 +1,4 @@
-# ARENA 6v6 (v5.2)
+# ARENA 6v6 (v5.3)
 
 Online team deathmatch in the browser: **6 vs 6**, real players online with **bots filling the free slots** (a bot
 leaves when a person joins its team), one map (**Old Souq**), respawns, first team to **50 kills** or the higher score
@@ -53,6 +53,12 @@ clear line of sight and a field of view, react after 0.25–0.7 s, aim with an e
 and fire through the normal weapon code (fire rate, magazines, reloads, damage fall-off). They hunt toward the
 fight, react to nearby gunfire, strafe in fights and keep a range that suits their weapon. A tick with 11 bots
 costs ~0.15 ms on the server.
+
+**Levels** (`BOT_LEVELS` in `shared/tdm.ts`): easy, normal (default, and always in public rooms), hard and expert.
+The host of a private room steps through them with the lobby bots button (normal → hard → expert → off → easy).
+A level sets the skill range plus reaction time, aim error, hearing range, how often the bot looks around and how
+often it goes for the head. One bot against a player standing still 20 m away needs about 2.5 s (easy),
+1.6 s (normal), 0.75 s (hard) and 0.6 s (expert) to kill (median, `tests/tdm.test.ts`).
 
 ## Netcode and security
 - The server is authoritative: teams, spawns, inventory, ammo, reloads, damage, regeneration, protection, kills,

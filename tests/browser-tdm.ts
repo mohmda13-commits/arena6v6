@@ -296,10 +296,23 @@ async function main() {
     await A.waitForSelector('#lobby [data-act="bots"]', { timeout: 8000 });
     const botBtn0 = await A.locator('#lobby [data-act="bots"]').textContent();
     await A.click('#lobby [data-act="bots"]');
-    await A.waitForFunction(() => /تشغيل|on/i.test(document.querySelector('#lobby [data-act="bots"]')?.textContent || '') && document.querySelectorAll('#lobby li.bot').length > 0, null, { timeout: 8000 });
+    await A.waitForFunction(() => /سهل|Easy/.test(document.querySelector('#lobby [data-act="bots"]')?.textContent || '') && document.querySelectorAll('#lobby li.bot').length > 0, null, { timeout: 8000 });
     const botSlots = await A.evaluate(() => document.querySelectorAll('#lobby li.bot').length);
     await shot(A, '13-lobby-bots-desktop');
-    ok(botSlots === 9, `host turns bots on with the lobby button ("${(botBtn0 || '').trim()}" -> on): the 9 open slots show bots`);
+    const lvlE = (await A.locator('#lobby [data-act="bots"]').textContent() || '').trim();
+    ok(botSlots === 9 && /إيقاف|Off/.test(botBtn0 || ''), `host turns bots on with the lobby button ("${(botBtn0 || '').trim()}" -> "${lvlE}"): the 9 open slots show bots`);
+    // the same button steps through the bot levels: easy -> normal -> hard; everyone sees the level
+    const seq: string[] = [];
+    for (const want of ['متوسط|Normal', 'صعب|Hard']) {
+      await A.click('#lobby [data-act="bots"]');
+      await A.waitForFunction((re: string) => new RegExp(re).test(document.querySelector('#lobby [data-act="bots"]')?.textContent || ''), want, { timeout: 8000 });
+      seq.push((await A.locator('#lobby [data-act="bots"]').textContent() || '').trim());
+    }
+    await B.waitForFunction(() => /صعب|Hard/.test(document.querySelector('#lobby .lh')?.textContent || ''), null, { timeout: 8000 });
+    const lvlB = await B.evaluate(() => document.querySelectorAll('#lobby [data-act="bots"]').length);
+    const blA = await A.evaluate(() => (window as any).__app.lastLobby?.bl);
+    await shot(A, '13b-lobby-bot-level-desktop');
+    ok(blA === 2 && lvlB === 0, `bot level: the host's button steps "${lvlE}" -> "${seq.join('" -> "')}"; the phone sees "hard" in the lobby header (no button: not the host)`);
     await A.click('#lobby [data-act="start"]');
     await waitApp(A, `s.phase === 'play' && s.alive`, 20000);
     const rosterA = await A.evaluate(() => [...(window as any).__app.roster.values()].map((m: any) => [m.name, m.bot]));
@@ -327,6 +340,24 @@ async function main() {
     const after = await A.evaluate(() => (window as any).__app.sc);
     const feedB = await A.evaluate(() => document.querySelector('#feed')?.textContent || '');
     ok(after[0] + after[1] > before[0] + before[1] || /Bot /.test(feedB), `bots fight in the browser match (score ${before.join('-')} -> ${after.join('-')})`);
+    // players who died and respawned stand up again: no alive body lying on the ground (the old "crawling" bug)
+    let lying = 0, upright = 0, minHead = 9;
+    for (let i = 0; i < 16; i++) {
+      const r = await A.evaluate(() => {
+        const a = (window as any).__app; const out: number[][] = [];
+        for (const q of a.remotes.values()) {
+          if (!q.alive || !q.char.root.visible) continue;
+          const c = q.char; c.root.updateMatrixWorld(true);
+          const head = c.b[3].getWorldPosition(c.b[3].position.clone()).y - q.y;
+          out.push([head, c.crouchT + c.slideT, Math.abs(c.pose.rotation.x) + Math.abs(c.pose.rotation.z)]);
+        }
+        return out;
+      });
+      for (const [head, low, rot] of r) { if (low > 0.1) continue; if (head < 1.2 || rot > 0.01) lying++; else upright++; minHead = Math.min(minHead, head); }
+      await A.waitForTimeout(500);
+    }
+    const respawned = await A.evaluate(() => [...(window as any).__app.roster.values()].filter((m: any) => m.bot && m.d > 0).length);
+    ok(lying === 0 && upright > 50 && respawned > 0, `everyone alive stands upright, also after dying and respawning (${upright} upright samples, ${lying} lying, lowest head ${minHead.toFixed(2)} m; ${respawned} bots have respawned)`);
 
     // ---------------------------------------------------------------- graphics presets (desktop, software WebGL), with 12 players in the match
     const perf: Record<string, unknown> = {};

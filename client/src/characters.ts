@@ -200,6 +200,9 @@ export class Character {
 
   setName(name: string) { const old = this.tag, vis = old.visible; this.tag = makeTag(name); this.tag.position.y = 2.15; this.tag.visible = vis; this.root.remove(old); disposeTag(old); this.root.add(this.tag); }
 
+  /** back to a standing, alive pose (respawn / first sight): clears the death fall. Never set deadT directly. */
+  revive() { this.deadT = -1; this.root.visible = true; this.pose.rotation.set(0, 0, 0); this.pose.position.set(0, 0, 0); }
+
   /** speed: horizontal m/s, pitch: aim (rad, + up), stance: 0 stand, 1 crouch, 2 slide. */
   update(dt: number, speed: number, pitch: number, alive: boolean, stance = 0) {
     const b = this.b, WI = shared().weap[this.w];
@@ -207,7 +210,7 @@ export class Character {
     if (!alive) {
       if (this.deadT < 0) { this.deadT = 0; this.fallDir = Math.random() < 0.6 ? 1 : -1; }
       this.deadT += dt;
-    } else if (this.deadT >= 0) { this.deadT = -1; this.root.visible = true; this.pose.rotation.set(0, 0, 0); this.pose.position.set(0, 0, 0); }
+    } else if (this.deadT >= 0) this.revive();
     const dead = this.deadT >= 0;
     const k = Math.min(1, dt * 10);
     this.spd += ((dead ? 0 : speed) - this.spd) * k;

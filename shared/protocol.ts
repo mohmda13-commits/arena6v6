@@ -14,6 +14,7 @@ export type C2S =
   | { t: 'r' } // reload
   | { t: 'sw'; s: number } // switch weapon slot (one weapon per loadout: kept for older clients, no effect)
   | { t: 'bots'; on: boolean } // private room host, lobby: fill the free team slots with bots (default on)
+  | { t: 'blvl'; l: number } // private room host, lobby: bot difficulty 0 easy .. 3 expert (BOT_LEVELS)
   | { t: 'leave' } // leave the room now
   | { t: 'again' } // results screen: ready for the next match in this room
   | { t: 'ping'; c: number }
@@ -37,7 +38,7 @@ export type RosterEntry = [number, string, number, number, number, number, numbe
 export type S2C =
   | { t: 'welcome'; id: number; token: string; room: string; pub: boolean; map: string; st: RoomState; max: number; v: string }
   | { t: 'reject'; reason: 'started' | 'full'; left: number }
-  | { t: 'lobby'; st: RoomState; left: number; host: number; pl: LobbyPlayer[]; min: number; max: number; ts: number; bots: boolean }
+  | { t: 'lobby'; st: RoomState; left: number; host: number; pl: LobbyPlayer[]; min: number; max: number; ts: number; bots: boolean; bl: number }
   /** match start (or joining / reconnecting mid-match): roster, scores, limits; go = freeze ends, end = time limit (server ms) */
   | { t: 'start'; go: number; end: number; tm: number; pl: RosterEntry[]; sc: [number, number]; lim: number; ra: [number, number] }
   /** your own (re)spawn */

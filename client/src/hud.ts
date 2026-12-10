@@ -37,7 +37,10 @@ const G: Record<string, string> = {
 };
 const svg = (k: string, cls = '') => `<svg class="gl ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${G[k]}</svg>`;
 
-export interface LobbyView { room: string; pub: boolean; st: string; left: number; host: number; me: number; myTeam: number; cls: number; pl: LobbyPlayer[]; min: number; max: number; ts: number; link: string; bots: boolean }
+/** bot difficulty names (BOT_LEVELS order) */
+const BOT_LEVEL_NAMES: [string, string][] = [['سهل', 'Easy'], ['متوسط', 'Normal'], ['صعب', 'Hard'], ['محترف', 'Expert']];
+const botLevelName = (l: number) => { const n = BOT_LEVEL_NAMES[l] ?? BOT_LEVEL_NAMES[1]; return tr(n[0], n[1]); };
+export interface LobbyView { room: string; pub: boolean; st: string; left: number; host: number; me: number; myTeam: number; cls: number; pl: LobbyPlayer[]; min: number; max: number; ts: number; link: string; bots: boolean; bl: number }
 export interface DeathView { by: string; w: number; head: boolean; cause: number; killerHp: number; cls: number; kills: number; deaths: number }
 /** scoreboard row: [id, name, team, kills, deaths, assists, score, alive, bot] */
 export type BoardRow = [number, string, number, number, number, number, number, boolean, boolean];
@@ -374,13 +377,13 @@ export class Hud {
     else if (isHost) status = `<button class="btn-start" data-act="start">${tr('ابدأ المباراة', 'Start match')} <small>${n}/${v.max}</small></button>`;
     else status = `<div class="wait"><i class="spin"></i>${tr('بانتظار المضيف لبدء المباراة', 'Waiting for the host to start')}</div>`;
     el.innerHTML = `<div class="lcard">
-      <div class="lh"><div><small>${v.pub ? tr('مباراة عامة', 'Public match') : tr('غرفة خاصة', 'Private room')}</small><h2>ARENA 6v6</h2><p>${tr('قتال فرق', 'Team deathmatch')} • ${tr('السوق القديم', 'Old Souq')} • ${tr(`أول فريق يصل ${TDM.SCORE_LIMIT}`, `first to ${TDM.SCORE_LIMIT}`)}${v.bots ? ` • ${tr('البوتات تكمل الفرق', 'bots fill the teams')}` : ''}</p></div>
+      <div class="lh"><div><small>${v.pub ? tr('مباراة عامة', 'Public match') : tr('غرفة خاصة', 'Private room')}</small><h2>ARENA 6v6</h2><p>${tr('قتال فرق', 'Team deathmatch')} • ${tr('السوق القديم', 'Old Souq')} • ${tr(`أول فريق يصل ${TDM.SCORE_LIMIT}`, `first to ${TDM.SCORE_LIMIT}`)}${v.bots ? ` • ${tr('البوتات تكمل الفرق', 'bots fill the teams')} (${botLevelName(v.bl)})` : ''}</p></div>
         <div class="lcount"><b>${n}</b><span>/${v.max}</span></div></div>
       ${v.pub ? '' : `<div class="linv"><span>${tr('رمز الغرفة', 'Room code')}</span><b dir="ltr">${esc(v.room)}</b><input readonly dir="ltr" value="${esc(v.link)}"/><button data-act="copy" data-v="${esc(v.link)}">${tr('نسخ الرابط', 'Copy link')}</button>${'share' in navigator ? `<button data-act="share" data-v="${esc(v.link)}">${tr('مشاركة', 'Share')}</button>` : ''}</div>`}
       <div class="lteams scroll">${col(v.myTeam)}${col(1 - v.myTeam)}</div>
       ${status}
       ${classPick(v.cls, tr('عتادك', 'Your loadout'))}
-      <div class="lfoot"><button class="lswap" data-act="team">${svg('swapteam')}${tr('بدّل الفريق', 'Switch team')}</button>${isHost ? `<button class="lbots${v.bots ? ' on' : ''}" data-act="bots">${svg('man')}${v.bots ? tr('البوتات: تشغيل', 'Bots: on') : tr('البوتات: إيقاف', 'Bots: off')}</button>` : ''}<button class="lleave" data-act="leave">${tr('مغادرة', 'Leave')}</button></div></div>`;
+      <div class="lfoot"><button class="lswap" data-act="team">${svg('swapteam')}${tr('بدّل الفريق', 'Switch team')}</button>${isHost ? `<button class="lbots${v.bots ? ' on lv' + v.bl : ''}" data-act="bots" title="${tr('البوتات ومستواها — اضغط للتغيير', 'Bots and their level — tap to change')}">${svg('man')}<span class="lbl">${tr('البوتات', 'Bots')}:</span> ${v.bots ? `${botLevelName(v.bl)}<b dir="ltr">${'●'.repeat(v.bl + 1)}${'○'.repeat(3 - v.bl)}</b>` : tr('إيقاف', 'Off')}</button>` : ''}<button class="lleave" data-act="leave">${tr('مغادرة', 'Leave')}</button></div></div>`;
   }
   /** big countdown during the start freeze: secs > 0, 0 = GO, null hides */
   startCount(secs: number | null, sub = '') {

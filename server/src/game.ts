@@ -7,12 +7,12 @@ import * as C from '../../shared/constants';
 import { getMap, DEFAULT_MAP } from '../../shared/maps';
 import { World, rayPlayer } from '../../shared/physics';
 import { WEAPONS, SWITCH_MS, falloffMul } from '../../shared/weapons';
-import { TDM, CLASSES, reserveFor, F_ALIVE, F_DC, F_RELOAD, F_PROT, CAUSE_GUN, CAUSE_SELF, type Inv } from '../../shared/tdm';
+import { TDM, BOT_LEVELS, BOT_LEVEL_DEFAULT, CLASSES, reserveFor, F_ALIVE, F_DC, F_RELOAD, F_PROT, CAUSE_GUN, CAUSE_SELF, type Inv } from '../../shared/tdm';
 import type { C2S, S2C, PState, Ev, RoomState, ResultRow, RosterEntry } from '../../shared/protocol';
 import { navFor, type NavGrid } from '../../shared/nav';
-import { BOT_NAMES, botClass, botThink, hearShot, newMind, resetMind, type BotCtx, type BotMind } from './bots';
+import { BOT_NAMES, applyLevel, botClass, botThink, hearShot, newMind, resetMind, type BotCtx, type BotMind } from './bots';
 
-export const VERSION = '5.2.0';
+export const VERSION = '5.3.0';
 export interface Conn { send(s: string): void; close(): void }
 export interface GameOptions {
   map?: string;
@@ -61,6 +61,8 @@ export class Game {
   radar: [number, number] = [0, 0];
   matches = 0;
   botsOn: boolean;
+  /** bot difficulty (BOT_LEVELS index); public rooms stay on the default */
+  botLevel: number = BOT_LEVEL_DEFAULT;
   private navGrid: NavGrid | null = null;
   private botCtx: BotCtx;
   private nextId = 1; private joins = 0;
@@ -221,7 +223,7 @@ export class Game {
     return {
       t: 'lobby', st: this.state, left, host: this.opts.pub ? 0 : this.host,
       pl: this.connected().sort((a, b) => a.joinN - b.joinN).map((p) => ({ id: p.id, name: p.name, tm: p.team })), min: this.minStart(), max: TDM.MAX_PLAYERS, ts: TDM.TEAM_SIZE,
-      bots: this.botsOn,
+      bots: this.botsOn, bl: this.botLevel,
     };
   }
   private broadcastLobby() { this.broadcast(this.lobbyMsg()); }
@@ -262,6 +264,12 @@ export class Game {
         // private room host, in the lobby: fill the teams with bots or play people only
         if (!this.opts.pub && p.id === this.host && this.state === 'lobby' && this.botsOn !== !!m.on) { this.botsOn = !!m.on; this.broadcastLobby(); }
         return;
+      case 'blvl': {
+        // private room host, in the lobby: bot difficulty
+        const l = Math.floor(Number(m.l));
+        if (!this.opts.pub && p.id === this.host && this.state === 'lobby' && l >= 0 && l < BOT_LEVELS.length && l !== this.botLevel) { this.botLevel = l; this.broadcastLobby(); }
+        return;
+      }
       case 'leave': this.leave(p, now); return;
       case 'again': if (this.state === 'end') p.again = true; return;
       case 'dbg': if (this.opts.test) this.debug(p, m, now); return;
@@ -502,6 +510,8 @@ export class Game {
 
   /** bots fill each team up to its size (people first); extra bots leave. live = announce to the clients and spawn */
   private fillBots(now: number, live = true) {
+    // bots kept from the previous match take the current difficulty
+    for (const b of this.bots()) if (b.bot!.level !== this.botLevel) applyLevel(b.bot!, this.botLevel, this.rnd);
     for (const t of [0, 1]) {
       const people = this.teamCount(t);
       const bots = this.bots().filter((b) => b.team === t);
@@ -516,7 +526,7 @@ export class Game {
         const free = BOT_NAMES.filter((n) => !used.has('Bot ' + n));
         const name = 'Bot ' + (free.length ? free[Math.floor(this.rnd() * free.length)] : BOT_NAMES[0] + this.nextId);
         const b = this.mk(name, '', t);
-        b.bot = newMind(this.rnd); b.cls = botClass(this.rnd); b.inMatch = true;
+        b.bot = newMind(this.rnd, this.botLevel); b.cls = botClass(this.rnd); b.inMatch = true;
         if (live) { this.events.push(['j', b.id, b.name, b.team, 1]); this.spawn(b, now, this.state === 'start' ? this.startPoint(b) : undefined); }
       }
     }
