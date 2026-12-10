@@ -9,7 +9,7 @@ export function makeWeapon(idx: number, team = 0): THREE.Group {
 
 function fallback(idx: number) {
   const g = new THREE.Group();
-  const len = [1, 0.75, 1.3, 1.05, 0.45][idx] ?? 1;
+  const len = [1, 0.75, 1.3, 1.05][idx] ?? 1;
   const dark = new THREE.MeshStandardMaterial({ color: 0x262a30, metalness: 0.7, roughness: 0.4 });
   const add = (geo: THREE.BufferGeometry, x: number, y: number, z: number) => { const m = new THREE.Mesh(geo, dark); m.position.set(x, y, z); g.add(m); };
   add(new THREE.BoxGeometry(0.07, 0.12, len * 0.6), 0, 0, 0);

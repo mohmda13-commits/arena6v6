@@ -116,7 +116,7 @@ async function main() {
     await Promise.all([waitApp(A, `s.phase === 'play' && s.alive`, 20000), waitApp(B, `s.phase === 'play' && s.alive`, 20000)]);
     const sA = await app(A), sB0 = await app(B);
     console.log(`  info: teams desktop ${sA.team}, phone ${sB0.team}, Charlie ${C.keep.start?.tm}`);
-    ok(sB0.inv?.sl[0][0] === 1 && sB0.inv?.sl[1][0] === 4, 'the phone spawned with its chosen loadout (SMG + pistol)');
+    ok(sB0.inv?.sl.length === 1 && sB0.inv?.sl[0][0] === 1, 'the phone spawned with its chosen weapon (SMG; one weapon, no pistol)');
     const hud = (p: Page) => p.evaluate(() => {
       const vis = (s: string) => { const e = document.querySelector(s) as HTMLElement | null; if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none'; };
       return { score: document.querySelector('#score')?.textContent?.replace(/\s+/g, ' ').trim(), scoreVis: vis('#score'), minimap: vis('#minimap'), kd: vis('#ckd'), vit: vis('#vit'), wpn: vis('#wpn'), joy: vis('#joy'), fire: vis('#tfire'), net: vis('#netw'), board: vis('#tboard') };
@@ -126,9 +126,10 @@ async function main() {
     ok(hb.scoreVis && hb.minimap && hb.vit && hb.joy && hb.fire && hb.board, 'phone HUD: score, minimap, health, joystick, fire and scoreboard buttons');
     await shot(A, '05-play-desktop'); await shot(B, '05-play-phone');
     // allies wear blue, enemies red, relative to each viewer
-    const outfits = (p: Page) => p.evaluate(() => [...(window as any).__app.remotes.values()].map((r: any) => [r.ally, r.char.outfit, r.char.tag.visible || !r.ally]));
-    const oa = await outfits(A);
+    const outfits = (p: Page) => p.evaluate(() => [...(window as any).__app.remotes.values()].map((r: any) => [r.ally, r.char.outfit, r.char.tag.visible || !r.ally, r.char.root.visible]));
+    const oa = await outfits(A), ob = await outfits(B);
     ok(oa.length === 2 && oa.every(([ally, o]: any[]) => (ally ? o === 4 : o === 3)), `colours are relative: teammates blue (outfit 4), enemies red (outfit 3) [${JSON.stringify(oa)}]`);
+    ok([...oa, ...ob].every((r: any[]) => r[3] === true), `every other player's body is shown in the world on desktop and phone [${JSON.stringify([...oa, ...ob].map((r: any[]) => r[3]))}]`);
 
     // ---------------------------------------------------------------- controls
     const a0 = (await app(A)).me;
@@ -179,6 +180,20 @@ async function main() {
     else { C.send({ t: 'dbg', c: 'tp', x: S.b[0], y: S.b[1], z: S.b[2] }); await send(B, { t: 'dbg', c: 'tp', x: S.c[0], y: S.c[1], z: S.c[2] }); }
     await send(A, { t: 'dbg', c: 'noprot' });
     await A.waitForTimeout(700);
+    {
+      // the target must actually be drawn in front of the shooter (a visible body inside the camera view)
+      await aimAt(A, S.b[0], S.b[1] + 1.2, S.b[2]); await A.waitForTimeout(400);
+      const seen = await A.evaluate(([tx, tz]: number[]) => {
+        const a = (window as any).__app; let best: any = null, bd = 1e9;
+        for (const r of a.remotes.values()) { const d = Math.hypot(r.x - tx, r.z - tz); if (d < bd) { bd = d; best = r; } }
+        if (!best) return { ok: false, why: 'no remote' };
+        const root = best.char.root; let meshes = 0; root.traverseVisible((o: any) => { if (o.isMesh || o.isSkinnedMesh) meshes++; });
+        const v = root.position.clone(); v.y += 1.1; v.project(a.camera);
+        return { ok: root.visible && meshes > 0 && Math.abs(v.x) < 0.3 && Math.abs(v.y) < 0.5 && v.z < 1, vis: root.visible, meshes, sx: +v.x.toFixed(2), sy: +v.y.toFixed(2), d: +bd.toFixed(2) };
+      }, [S.b[0], S.b[2]]);
+      await shot(A, '06a-enemy-in-view-desktop');
+      ok(seen.ok, `the enemy is drawn in front of the shooter (${JSON.stringify(seen)})`);
+    }
     await A.mouse.click(640, 360); await A.waitForTimeout(300);
     const locked = await A.evaluate(() => !!document.pointerLockElement);
     metrics['pointer lock in headless desktop'] = locked;
@@ -248,12 +263,19 @@ async function main() {
     ok(resB && /Bravo/.test(endB) && /Charlie/.test(endB), `phone: ${enemyIsPhone ? 'DEFEAT' : 'VICTORY'} screen for its team with every player in the table`);
     await shot(A, '09-victory-desktop'); await shot(B, '10-results-phone');
 
+    // "play again" on both screens (the room also returns to its lobby by itself after the results time)
+    const again = async () => {
+      const sel = '#endscr [data-act="again"]';
+      if (await A.locator(sel).isVisible().catch(() => false)) await A.click(sel, { timeout: 3000 }).catch(() => {});
+      if (await B.locator(sel).isVisible().catch(() => false)) await B.tap(sel, { timeout: 3000 }).catch(() => {});
+      C.send({ t: 'again' });
+    };
     // ---------------------------------------------------------------- play again x4 (memory across matches)
     const mem: { n: number; heap: number; geos: number; texs: number; progs: number }[] = [];
     const snap = async (n: number) => { const s = await app(A); mem.push({ n, heap: await heap(A), geos: s.geos, texs: s.texs, progs: s.progs }); };
     await snap(1);
     for (let n = 2; n <= 5; n++) {
-      await A.click('#endscr [data-act="again"]'); await B.tap('#endscr [data-act="again"]'); C.send({ t: 'again' });
+      await again();
       await waitApp(A, `s.view === 'lobby'`, 20000);
       await A.waitForSelector('#lobby [data-act="start"]', { timeout: 8000 });
       await A.click('#lobby [data-act="start"]');
@@ -268,10 +290,45 @@ async function main() {
     ok(m5.geos <= m1.geos * 1.1 + 5 && m5.texs <= m1.texs * 1.1 + 3 && m5.progs <= m1.progs + 2, `GPU resources stay flat over 5 matches (geometries ${m1.geos}->${m5.geos}, textures ${m1.texs}->${m5.texs}, programs ${m1.progs}->${m5.progs})`);
     ok(m5.heap < 0 || m5.heap <= m1.heap * 1.25 + 8, `JS heap stays flat over 5 matches (${m1.heap} -> ${m5.heap} MB)`);
 
-    // ---------------------------------------------------------------- graphics presets (desktop, software WebGL)
-    await A.click('#endscr [data-act="again"]'); await B.tap('#endscr [data-act="again"]'); C.send({ t: 'again' });
-    await waitApp(A, `s.view === 'lobby'`, 20000); await A.click('#lobby [data-act="start"]');
+    // ---------------------------------------------------------------- bots: the host turns them on in the lobby
+    await again();
+    await waitApp(A, `s.view === 'lobby'`, 20000);
+    await A.waitForSelector('#lobby [data-act="bots"]', { timeout: 8000 });
+    const botBtn0 = await A.locator('#lobby [data-act="bots"]').textContent();
+    await A.click('#lobby [data-act="bots"]');
+    await A.waitForFunction(() => /تشغيل|on/i.test(document.querySelector('#lobby [data-act="bots"]')?.textContent || '') && document.querySelectorAll('#lobby li.bot').length > 0, null, { timeout: 8000 });
+    const botSlots = await A.evaluate(() => document.querySelectorAll('#lobby li.bot').length);
+    await shot(A, '13-lobby-bots-desktop');
+    ok(botSlots === 9, `host turns bots on with the lobby button ("${(botBtn0 || '').trim()}" -> on): the 9 open slots show bots`);
+    await A.click('#lobby [data-act="start"]');
     await waitApp(A, `s.phase === 'play' && s.alive`, 20000);
+    const rosterA = await A.evaluate(() => [...(window as any).__app.roster.values()].map((m: any) => [m.name, m.bot]));
+    ok(rosterA.length === 12 && rosterA.filter((r: any[]) => r[1]).length === 9, `the match is 6 v 6: 3 people + 9 bots (${rosterA.length} in the roster)`);
+    await A.waitForTimeout(5000);
+    const bv = await A.evaluate(() => {
+      const a = (window as any).__app; const rs = [...a.remotes.values()].filter((r: any) => a.roster.get(r.id)?.bot);
+      return { n: rs.length, alive: rs.filter((r: any) => r.alive).length, shown: rs.filter((r: any) => r.alive && r.char.root.visible).length };
+    });
+    ok(bv.n === 9 && bv.shown === bv.alive && bv.alive >= 5, `bots are drawn in the world like players (${bv.shown}/${bv.alive} alive bots visible)`);
+    // look at the nearest enemy bot and check it is on screen
+    const nb = await A.evaluate(() => {
+      const a = (window as any).__app; let best: any = null, bd = 1e9;
+      for (const r of a.remotes.values()) if (r.alive && !r.ally) { const d = Math.hypot(r.x - a.me.x, r.z - a.me.z); if (d < bd) { bd = d; best = r; } }
+      return best ? [best.x, best.y, best.z] : null;
+    });
+    if (nb) { await aimAt(A, nb[0], nb[1] + 1.2, nb[2]); await A.waitForTimeout(300); await shot(A, '14-looking-at-bot-desktop'); }
+    await A.keyboard.down('Tab'); await A.waitForTimeout(400);
+    const tags = await A.evaluate(() => document.querySelectorAll('#board .btag').length);
+    await shot(A, '15-scoreboard-bots-desktop');
+    await A.keyboard.up('Tab');
+    ok(tags === 9, `the scoreboard marks the bots (${tags} BOT tags)`);
+    const before = (await app(A)).sc;
+    await A.waitForTimeout(12000);
+    const after = await A.evaluate(() => (window as any).__app.sc);
+    const feedB = await A.evaluate(() => document.querySelector('#feed')?.textContent || '');
+    ok(after[0] + after[1] > before[0] + before[1] || /Bot /.test(feedB), `bots fight in the browser match (score ${before.join('-')} -> ${after.join('-')})`);
+
+    // ---------------------------------------------------------------- graphics presets (desktop, software WebGL), with 12 players in the match
     const perf: Record<string, unknown> = {};
     for (const q of ['low', 'medium', 'high', 'ultra']) {
       await A.evaluate((qq: string) => { const a = (window as any).__app; a.applySettings({ ...a.settings, quality: qq, dynRes: false, fpsCap: 0 }); }, q);

@@ -159,7 +159,7 @@ function quickPlay(attempt: number) {
       const r = await findRoom(ctl.signal);
       if (ctl.signal.aborted) return;
       if (r.room) { mm = null; menu.setBusy(null); enterRoom(r.room, true); return; }
-      // every public arena is full or finishing: wait for a free slot (real players only, no bots)
+      // every public arena is full of people or finishing: wait for a free slot
       if (performance.now() - started > 120_000) { cancel(); menu.toast(tr('كل الساحات العامة مشغولة الآن. جرّب بعد قليل أو أنشئ غرفة خاصة.', 'All public arenas are busy. Try again shortly or create a private room.'), 'err'); return; }
       menu.setBusy(tr('كل الساحات ممتلئة الآن… ننتظر مكاناً شاغراً', 'All arenas are full… waiting for a free slot'), cancel);
       setTimeout(tryOnce, 3000);

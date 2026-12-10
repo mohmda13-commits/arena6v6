@@ -1,8 +1,10 @@
 // Shared art kit for weapons, hands and soldiers.
 // Everything is drawn with ONE "palette" material per outfit: each part's colour, roughness, metalness and
-// emissive come from a 32x1 palette texture looked up through the `uv1` attribute, while `uv` carries a
-// box-projected tiling detail normal map. That lets every static part of a weapon (or a whole soldier)
-// merge into a single geometry = a single draw call, without losing material variety.
+// emissive come from a PAL_N x 1 palette texture looked up through `uv1.x`, while `uv` carries a box-projected
+// tiling detail normal map. That lets every static part of a weapon (or a whole soldier) merge into a single
+// geometry = a single draw call, without losing material variety.
+// Wood slots also get a procedural grain in the shader: the palette's ORM red channel is the grain mask, `uv1.y`
+// carries the growth-layer coordinate and `uv.x` runs along the length of the piece (see Geo.add, GRAIN_GLSL).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -14,8 +16,11 @@ export const PAL = {
   dotRed: 10, dotGreen: 11, accent: 12, glow: 13, glove: 14, gloveLeather: 15, sleeve: 16, sleeveDark: 17, skin: 18,
   pants: 19, vest: 20, webbing: 21, helmet: 22, boots: 23, pads: 24, pack: 25, strap: 26, steelWorn: 27, mask: 28,
   anodized: 29, olive: 30, white: 31,
+  wood: 32, woodDark: 33, walnut: 34, blued: 35, stamped: 36, bore: 37, bakelite: 38,
 } as const;
-const PAL_N = 32;
+const PAL_N = 48; // texture width (room to grow); slots past ENTRIES.length are unused
+/** Slots that get the procedural wood grain (value = grain strength 0..1). */
+const GRAIN: Partial<Record<number, number>> = { [PAL.wood]: 1, [PAL.woodDark]: 0.9, [PAL.walnut]: 1 };
 // [base colour, (unused legacy colour), roughness, metalness, emissive?] — outfit colours override some slots
 type Entry = [number, number, number, number, number?];
 const ENTRIES: Entry[] = [
@@ -51,6 +56,13 @@ const ENTRIES: Entry[] = [
   [0x454b53, 0x454b53, 0.4, 0.6], // anodized (second metal shade)
   [0x4b5038, 0x4b5038, 0.85, 0.0], // olive
   [0xd8d8d0, 0xd8d8d0, 0.6, 0.0], // white marking
+  [0xa4531f, 0xa4531f, 0.58, 0.0], // wood: warm orange-brown furniture
+  [0x6a3315, 0x6a3315, 0.6, 0.0], // dark wood
+  [0x7a4424, 0x7a4424, 0.55, 0.0], // walnut (sniper stock)
+  [0x23272e, 0x23272e, 0.36, 0.85], // blued steel
+  [0x34373c, 0x34373c, 0.5, 0.72], // stamped / parkerised steel
+  [0x0b0b0c, 0x0b0b0c, 0.9, 0.0], // bore / ports / slots (near black)
+  [0x2a1a14, 0x2a1a14, 0.45, 0.0], // bakelite (grips)
 ];
 
 /** Player outfits (team colours are picked by relation). Per outfit: palette slot -> colour. Muted, readable, never neon. */
@@ -75,7 +87,7 @@ export function paletteTextures(outfit: number) {
   ENTRIES.forEach((e, i) => {
     const c = OUTFIT[outfit][i] ?? e[0];
     col.set([(c >> 16) & 255, (c >> 8) & 255, c & 255, 255], i * 4);
-    orm.set([255, Math.round(e[2] * 255), Math.round(e[3] * 255), 255], i * 4);
+    orm.set([Math.round((GRAIN[i] ?? 0) * 255), Math.round(e[2] * 255), Math.round(e[3] * 255), 255], i * 4); // r = wood grain mask
     const em = e[4] === undefined ? 0 : e[4] === 1 ? c : e[4];
     emi.set([(em >> 16) & 255, (em >> 8) & 255, em & 255, 255], i * 4);
   });
@@ -134,12 +146,50 @@ export function detailNormal(kind: 'hard' | 'cloth') {
  */
 export function paletteMaterial(outfit: number, opts: { cloth?: boolean; normalScale?: number; envIntensity?: number; emissive?: number } = {}) {
   const p = paletteTextures(outfit);
-  return new THREE.MeshStandardMaterial({
+  const m = new THREE.MeshStandardMaterial({
     color: 0xffffff, map: p.map, roughnessMap: p.orm, metalnessMap: p.orm, roughness: 1, metalness: 1,
     emissive: 0xffffff, emissiveMap: p.emi, emissiveIntensity: opts.emissive ?? 2.2,
     normalMap: detailNormal(opts.cloth ? 'cloth' : 'hard'), normalScale: new THREE.Vector2(opts.normalScale ?? 0.35, opts.normalScale ?? 0.35),
     envMapIntensity: opts.envIntensity ?? 1,
   });
+  m.onBeforeCompile = woodGrain;
+  return m;
+}
+
+// Procedural wood grain (fragment only, no extra texture): growth rings along the piece, warped by value noise,
+// plus fine pores; both fade out with fwidth() before they would alias (distant third-person guns).
+const GRAIN_GLSL = /* glsl */ `
+float wgH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float wgN(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wgH(i), wgH(i + vec2(1.0, 0.0)), f.x), mix(wgH(i + vec2(0.0, 1.0)), wgH(i + vec2(1.0, 1.0)), f.x), f.y);
+}`;
+const GRAIN_APPLY = /* glsl */ `
+float wgNS = 1.0; // detail normal strength (wood is smooth, sanded)
+#if defined( USE_MAP ) && defined( USE_ROUGHNESSMAP ) && defined( USE_NORMALMAP )
+{
+  float wk = texture2D( roughnessMap, vRoughnessMapUv ).r;
+  if ( wk > 0.01 ) {
+    float L = vMapUv.y, A = vNormalMapUv.x; // L: across the growth layers, A: along the piece (both 14 units / m)
+    float n1 = wgN( vec2( A * 0.3, L * 0.16 ) ), n2 = wgN( vec2( A * 1.2, L * 0.8 + 3.0 ) );
+    float s = L * 11.0 + n1 * 9.0 + n2 * 1.6; // big slow warp -> arched "cathedral" figure on flat faces
+    float t = fract( s );
+    float band = smoothstep( 0.55, 0.85, t ) * ( 1.0 - smoothstep( 0.88, 1.0, t ) ); // late-wood line per ring
+    float aa = 1.0 - smoothstep( 0.25, 0.6, fwidth( s ) );
+    float pores = wgN( vec2( A * 2.5, L * 60.0 ) );
+    float paa = 1.0 - smoothstep( 0.25, 0.7, fwidth( L * 60.0 ) );
+    float broad = wgN( vec2( A * 0.2, L * 0.3 + 7.0 ) );
+    float g = ( 0.86 + 0.24 * broad ) * ( 1.0 - ( 0.18 + 0.16 * n2 ) * band * aa ) * ( 1.0 - 0.1 * pores * paa );
+    diffuseColor.rgb *= mix( 1.0, g, wk );
+    wgNS = 1.0 - 0.8 * wk;
+  }
+}
+#endif`;
+function woodGrain(sh: { fragmentShader: string }) {
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\n' + GRAIN_GLSL)
+    .replace('#include <map_fragment>', '#include <map_fragment>\n' + GRAIN_APPLY)
+    .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * wgNS;'));
 }
 
 /** Studio-like equirect environment (bright softboxes for metal highlights). Cached, shared. */
@@ -178,11 +228,16 @@ export class Geo {
     g.clearGroups();
     const pos = g.attributes.position as THREE.BufferAttribute, nor = g.attributes.normal as THREE.BufferAttribute, n = pos.count;
     const uv = new Float32Array(n * 2), uv1 = new Float32Array(n * 2), u1 = (pal + 0.5) / PAL_N, k = this.uvScale;
-    for (let i = 0; i < n; i++) {
-      const ax = Math.abs(nor.getX(i)), ay = Math.abs(nor.getY(i)), az = Math.abs(nor.getZ(i));
-      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-      if (ax >= ay && ax >= az) { uv[i * 2] = z * k; uv[i * 2 + 1] = y * k; } else if (ay >= az) { uv[i * 2] = x * k; uv[i * 2 + 1] = z * k; } else { uv[i * 2] = x * k; uv[i * 2 + 1] = y * k; }
-      uv1[i * 2] = u1; uv1[i * 2 + 1] = 0.5;
+    // box projection chosen per triangle (no stretched seams on smooth-shaded parts); wood keeps u along the
+    // barrel axis on every face and stores its growth-layer coordinate in uv1.y (slightly tilted layers, per-part offset)
+    const wood = GRAIN[pal] !== undefined, off = wood ? (this.parts.length * 0.618) % 1 * 9 : 0;
+    for (let t = 0; t + 2 < n; t += 3) {
+      const fx = Math.abs(nor.getX(t) + nor.getX(t + 1) + nor.getX(t + 2)), fy = Math.abs(nor.getY(t) + nor.getY(t + 1) + nor.getY(t + 2)), fz = Math.abs(nor.getZ(t) + nor.getZ(t + 1) + nor.getZ(t + 2));
+      for (let i = t; i < t + 3; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        if (fx >= fy && fx >= fz) { uv[i * 2] = z * k; uv[i * 2 + 1] = y * k; } else if (fy >= fz) { uv[i * 2] = wood ? z * k : x * k; uv[i * 2 + 1] = wood ? x * k : z * k; } else { uv[i * 2] = x * k; uv[i * 2 + 1] = y * k; }
+        uv1[i * 2] = u1; uv1[i * 2 + 1] = wood ? (y * 0.93 + x * 0.37) * k + off : 0.5;
+      }
     }
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
     if (bone >= 0) {
@@ -216,18 +271,45 @@ export class Geo {
   }
 }
 
+/**
+ * Creased normals (in place, non-indexed geometry): smooth across edges flatter than `angle`, hard elsewhere, so
+ * multi-step bevels and gently curved profiles shade round while real corners stay crisp. Area weighted.
+ */
+export function crease(g: THREE.BufferGeometry, angle = 0.9) {
+  const pos = g.attributes.position.array as ArrayLike<number>, nv = pos.length / 3, nf = nv / 3, fn = new Float64Array(nf * 3), cd = Math.cos(angle);
+  for (let f = 0; f < nf; f++) {
+    const o = f * 9, ux = pos[o + 3] - pos[o], uy = pos[o + 4] - pos[o + 1], uz = pos[o + 5] - pos[o + 2], vx = pos[o + 6] - pos[o], vy = pos[o + 7] - pos[o + 1], vz = pos[o + 8] - pos[o + 2];
+    fn[f * 3] = uy * vz - uz * vy; fn[f * 3 + 1] = uz * vx - ux * vz; fn[f * 3 + 2] = ux * vy - uy * vx;
+  }
+  const unit = (f: number) => { const l = Math.hypot(fn[f * 3], fn[f * 3 + 1], fn[f * 3 + 2]) || 1; return [fn[f * 3] / l, fn[f * 3 + 1] / l, fn[f * 3 + 2] / l]; };
+  const un = Array.from({ length: nf }, (_, f) => unit(f));
+  const buckets = new Map<string, number[]>();
+  for (let i = 0; i < nv; i++) {
+    const k = `${Math.round(pos[i * 3] * 2e5)},${Math.round(pos[i * 3 + 1] * 2e5)},${Math.round(pos[i * 3 + 2] * 2e5)}`;
+    let b = buckets.get(k); if (!b) buckets.set(k, (b = [])); b.push(i);
+  }
+  const out = new Float32Array(nv * 3);
+  for (const b of buckets.values()) for (const i of b) {
+    const f = (i / 3) | 0, a = un[f]; let x = 0, y = 0, z = 0;
+    for (const j of b) { const fj = (j / 3) | 0, c = un[fj]; if (a[0] * c[0] + a[1] * c[1] + a[2] * c[2] >= cd) { x += fn[fj * 3]; y += fn[fj * 3 + 1]; z += fn[fj * 3 + 2]; } }
+    const l = Math.hypot(x, y, z) || 1; out[i * 3] = x / l; out[i * 3 + 1] = y / l; out[i * 3 + 2] = z / l;
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+  return g;
+}
+
 // ------------------------------------------------------------------ shape helpers (gun space: x right, y up, barrel toward -Z)
 export type P2 = [number, number][];
 const shape = (pts: P2) => new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
 const path = (pts: P2) => new THREE.Path(pts.map(([x, y]) => new THREE.Vector2(x, y)));
 
-/** Side profile (f = forward distance, y = up) extruded across X with a true-size bevel. */
-export function side(pts: P2, width: number, bevel = 0.004, holes?: P2[]) {
+/** Side profile (f = forward distance, y = up) extruded across X with a true-size bevel (`seg` bevel segments). */
+export function side(pts: P2, width: number, bevel = 0.004, holes?: P2[], seg = 2) {
   const sh = shape(pts); if (holes) for (const h of holes) sh.holes.push(path(h));
   const b = Math.min(bevel, width * 0.3), depth = Math.max(0.0005, width - 2 * b);
-  const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: b > 0, bevelThickness: b, bevelSize: holes ? b * 0.5 : b, bevelOffset: holes ? 0 : -b, bevelSegments: 2, curveSegments: 6 });
+  const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: b > 0, bevelThickness: b, bevelSize: holes ? b * 0.5 : b, bevelOffset: holes ? 0 : -b, bevelSegments: seg, curveSegments: 6 });
   g.translate(0, 0, -width / 2 + b); g.rotateY(Math.PI / 2);
-  return g;
+  return crease(g);
 }
 /** Cross-section (x, y) extruded along the barrel axis from forward distance f0 to f0+len. */
 export function sect(pts: P2, len: number, f0: number, bevel = 0.003, holes?: P2[]) {
@@ -236,12 +318,61 @@ export function sect(pts: P2, len: number, f0: number, bevel = 0.003, holes?: P2
   // (negative bevelOffset breaks hole triangulation, so shapes with holes grow by the bevel instead)
   const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: b > 0, bevelThickness: b, bevelSize: holes ? b * 0.5 : b, bevelOffset: holes ? 0 : -b, bevelSegments: 1, curveSegments: 10 });
   g.translate(0, 0, -(f0 + len) + b);
-  return g;
+  return crease(g);
 }
 /** Rounded rectangle / octagon cross-section points centred on (cx, cy). */
 export function rrect(w: number, h: number, c: number, cx = 0, cy = 0): P2 {
   const x = w / 2, y = h / 2;
   return [[cx - x + c, cy - y], [cx + x - c, cy - y], [cx + x, cy - y + c], [cx + x, cy + y - c], [cx + x - c, cy + y], [cx - x + c, cy + y], [cx - x, cy + y - c], [cx - x, cy - y + c]];
+}
+/**
+ * Rounded-rectangle section (CCW), `seg` points per corner: bottom width w / corner radius rb, top width wt / radius rt.
+ * Same `seg` => same point count, so sections can be lofted into each other.
+ */
+export function rsect(w: number, h: number, rb: number, rt: number, cx = 0, cy = 0, seg = 3, wt = w): P2 {
+  const o: P2 = [], y0 = cy - h / 2, y1 = cy + h / 2;
+  const corner = (ox: number, oy: number, r: number, a0: number) => {
+    for (let i = 0; i < seg; i++) { const a = a0 + (i / (seg - 1)) * Math.PI / 2; o.push([ox + Math.cos(a) * r, oy + Math.sin(a) * r]); }
+  };
+  corner(cx + w / 2 - rb, y0 + rb, rb, -Math.PI / 2);
+  corner(cx + wt / 2 - rt, y1 - rt, rt, 0);
+  corner(cx - wt / 2 + rt, y1 - rt, rt, Math.PI / 2);
+  corner(cx - w / 2 + rb, y0 + rb, rb, Math.PI);
+  return o;
+}
+/** Scale a section about (cx, cy). */
+export function scaleSect(pts: P2, sx: number, sy = sx, cx = 0, cy = 0): P2 { return pts.map(([x, y]) => [cx + (x - cx) * sx, cy + (y - cy) * sy]); }
+/**
+ * Loft (skin) through cross-sections [forward distance, CCW (x, y) points], all with the same point count, in
+ * increasing forward order. Smooth-shaded sides (rounded wood, tubes), flat caps at both ends (`caps` = false: open).
+ */
+export function loft(secs: [number, P2][], caps = true) {
+  const N = secs[0][1].length, S = secs.length, pos = new Float32Array(S * N * 3), idx: number[] = [];
+  let o = 0;
+  for (const [f, pts] of secs) for (const [x, y] of pts) { pos[o++] = x; pos[o++] = y; pos[o++] = -f; }
+  for (let s = 0; s < S - 1; s++) for (let i = 0; i < N; i++) {
+    const a = s * N + i, b = s * N + ((i + 1) % N), c = a + N, d = b + N;
+    idx.push(a, c, b, b, c, d);
+  }
+  const sides = new THREE.BufferGeometry();
+  sides.setAttribute('position', new THREE.BufferAttribute(pos, 3)); sides.setIndex(idx); sides.computeVertexNormals();
+  const parts = [sides.toNonIndexed()]; sides.dispose();
+  if (caps) for (const [si, dir] of [[0, 1], [S - 1, -1]] as const) {
+    const [f, pts] = secs[si], v2 = pts.map(([x, y]) => new THREE.Vector2(x, y));
+    const tris = THREE.ShapeUtils.triangulateShape(v2, []), cp: number[] = [], cn: number[] = [];
+    for (const t of tris) {
+      const [p, q, r] = t.map((i) => pts[i]);
+      const area = (q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1]);
+      const tri = area * dir > 0 ? [p, q, r] : [p, r, q];
+      for (const [x, y] of tri) { cp.push(x, y, -f); cn.push(0, 0, dir); }
+    }
+    const cg = new THREE.BufferGeometry();
+    cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); cg.setAttribute('normal', new THREE.Float32BufferAttribute(cn, 3));
+    parts.push(cg);
+  }
+  const g = parts.length > 1 ? mergeGeometries(parts, false)! : parts[0];
+  if (g !== parts[0]) for (const p of parts) p.dispose();
+  return g;
 }
 export function circle(r: number, n = 16, cx = 0, cy = 0): P2 {
   const o: P2 = []; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; o.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } return o;

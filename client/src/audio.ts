@@ -1,5 +1,5 @@
 // Tiny WebAudio synth: every sound is generated at runtime (no audio files).
-type Kind = 'ar' | 'smg' | 'sniper' | 'shotgun' | 'pistol';
+type Kind = 'ar' | 'smg' | 'sniper' | 'shotgun';
 
 export class Sfx {
   ctx: AudioContext | null = null;
@@ -48,7 +48,7 @@ export class Sfx {
     const v = dist ? Math.max(0.05, 0.6 * (1 - far)) : 1;
     const out = this.master;
     const P: Record<Kind, [number, number, number, number]> = { // body freq, crack dur, thump freq, vol
-      ar: [1400, 0.12, 110, 0.7], smg: [2000, 0.08, 140, 0.5], sniper: [900, 0.35, 70, 1], shotgun: [700, 0.3, 80, 1], pistol: [1800, 0.09, 160, 0.55],
+      ar: [1400, 0.12, 110, 0.7], smg: [2000, 0.08, 140, 0.5], sniper: [900, 0.35, 70, 1], shotgun: [700, 0.3, 80, 1],
     };
     const [bf, cd, tf, vol] = P[kind];
     this.noiseHit(t, cd * (1 + far), bf * (1 - far * 0.6), 0.8, vol * v, 'bandpass', out, pan);
@@ -139,7 +139,7 @@ export class Sfx {
   shotAt(kind: Kind, x: number, y: number, z: number, dist: number) {
     if (!this.ctx) return;
     const out = this.at(x, y, z, 6, 300, 0.7), t = this.ctx.currentTime, far = Math.min(1, dist / 90);
-    const P: Record<Kind, [number, number, number, number]> = { ar: [1400, 0.12, 110, 0.8], smg: [2000, 0.08, 140, 0.6], sniper: [900, 0.35, 70, 1.2], shotgun: [700, 0.3, 80, 1.1], pistol: [1800, 0.09, 160, 0.65] };
+    const P: Record<Kind, [number, number, number, number]> = { ar: [1400, 0.12, 110, 0.8], smg: [2000, 0.08, 140, 0.6], sniper: [900, 0.35, 70, 1.2], shotgun: [700, 0.3, 80, 1.1] };
     const [bf, cd, tf, vol] = P[kind];
     this.noiseHit(t, cd * (1 + far * 1.5), bf * (1 - far * 0.65), 0.8, vol * 1.4, 'bandpass', out);
     if (far < 0.6) this.noiseHit(t, 0.03, 4000, 0.5, 0.5 * (1 - far), 'highpass', out);

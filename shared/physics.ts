@@ -95,6 +95,18 @@ export class World {
     this.qn = n; return n;
   }
 
+  /** tops of the boxes whose footprint overlaps a body at (x,z) (navigation grid levels) */
+  topsAt(x: number, z: number, r = PLAYER_R, out: number[] = []) {
+    const n = this.query(x - r, z - r, x + r, z + r), bs = this.boxes, q = this.qbuf;
+    out.length = 0;
+    for (let i = 0; i < n; i++) {
+      const b = bs[q[i]];
+      if (x + r <= b.min[0] || x - r >= b.max[0] || z + r <= b.min[2] || z - r >= b.max[2]) continue;
+      out.push(b.max[1]);
+    }
+    return out;
+  }
+
   /** ground height of the terrain (no boxes) */
   terrainAt(x: number, z: number) {
     if (this.flat) return 0;

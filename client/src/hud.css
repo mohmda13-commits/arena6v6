@@ -130,7 +130,6 @@
 #tjump{right:calc(44px + var(--sr));bottom:calc(206px + var(--sb));width:60px;height:60px}
 #tcrouch{right:calc(142px + var(--sr));bottom:calc(72px + var(--sb));width:56px;height:56px}#tcrouch.on{background:rgba(255,176,46,.38)!important;border-color:var(--acc)}
 #treload{right:calc(126px + var(--sr));bottom:calc(228px + var(--sb));width:50px;height:50px}
-#tswap{right:calc(212px + var(--sr));bottom:calc(104px + var(--sb));width:50px;height:50px}
 #joy{position:absolute;left:calc(40px + var(--sl));bottom:calc(66px + var(--sb));width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.22)}
 #joy.on{background:rgba(255,255,255,.12)}
 #knob{position:absolute;left:38px;top:38px;width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.32);border:2px solid rgba(255,255,255,.5)}
@@ -314,7 +313,6 @@
   #tjump{right:calc(30px + var(--sr));bottom:calc(160px + var(--sb));width:54px;height:54px;padding:12px}
   #tcrouch{right:calc(116px + var(--sr));bottom:calc(44px + var(--sb));width:50px;height:50px;padding:11px}
   #treload{right:calc(98px + var(--sr));bottom:calc(178px + var(--sb));width:44px;height:44px;padding:9px}
-  #tswap{right:calc(176px + var(--sr));bottom:calc(76px + var(--sb));width:44px;height:44px;padding:9px}
   #tfire2{left:calc(160px + var(--sl));bottom:calc(140px + var(--sb));width:52px;height:52px;padding:11px}
   #hud.is-touch #evlog{max-width:146px}
   #joy{left:calc(28px + var(--sl));bottom:calc(36px + var(--sb));width:112px;height:112px}#knob{left:30px;top:30px;width:48px;height:48px}
@@ -374,3 +372,10 @@
   #hud #lobby,#hud.ar #lobby{justify-content:center}
   #score .st{width:62px}
 }
+
+/* bots */
+#hud .btag{display:inline-block;margin-inline-start:6px;padding:1px 5px;border-radius:4px;background:#ffffff1f;border:1px solid #ffffff33;font-size:9px;letter-spacing:.5px;opacity:.85;vertical-align:middle}
+#hud .lpl li.bot{opacity:.62;font-style:italic}#hud .lpl li.bot svg{opacity:.6}
+#hud .lbots{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid #ffffff30;background:#1d2029;font-size:14px;font-weight:800;pointer-events:auto;opacity:.8}
+#hud .lbots.on{background:#1f3a2a;border-color:#5fd38d80;opacity:1}
+#hud .lbots svg{width:18px;height:18px}

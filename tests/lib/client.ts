@@ -58,9 +58,11 @@ export async function clients(port: number, room: string, n: number, ts = 1, pre
   for (const c of cs) { await c.open(); await c.any((m) => m.t === 'welcome', 4000, 'welcome'); }
   return cs;
 }
-export async function startPrivate(cs: Client[]) {
+/** private match: everyone in the lobby, the host sets bots (production servers fill teams with bots by default), go */
+export async function startPrivate(cs: Client[], bots?: boolean) {
   const n = cs.length;
   await Promise.all(cs.map((c) => c.any((m) => m.t === 'lobby' && m.pl.length === n, 5000, `lobby with ${n}`)));
+  if (bots !== undefined) { cs[0].send({ t: 'bots', on: bots }); await cs[0].any((m) => m.t === 'lobby' && m.pl.length === n && m.bots === bots, 5000, `lobby bots ${bots}`); }
   const starts = cs.map((c) => c.next((m) => m.t === 'start', 15000, 'start'));
   cs[0].send({ t: 'go' });
   const st = await Promise.all(starts);

@@ -16,7 +16,9 @@ export class Rooms {
       if (this.rooms.size >= this.max) return null;
       // timeScale is honoured on ARENA_TEST=1 servers only (never in production)
       const ts = TEST ? Number(q?.get('ts') || 1) : 1;
-      g = new Game(room, { pub: room.startsWith('pub-'), test: TEST, timeScale: ts > 0 && ts <= 50 ? ts : 1 });
+      // bots fill the teams in production; test servers start without them unless asked (?bots=1)
+      const bots = TEST ? q?.get('bots') === '1' : true;
+      g = new Game(room, { pub: room.startsWith('pub-'), test: TEST, timeScale: ts > 0 && ts <= 50 ? ts : 1, bots });
       this.rooms.set(room, g);
     }
     return g;

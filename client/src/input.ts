@@ -70,7 +70,6 @@ export class Input {
       }, { ...o, passive: false });
     }
     btn('tjump', () => (this.jump = true));
-    btn('tswap', () => (this.swap = 2));
     btn('tads', () => { this.adsToggle = !this.adsToggle; });
     btn('tcrouch', () => (this.crouch = true));
     btn('treload', () => (this.reload = true));

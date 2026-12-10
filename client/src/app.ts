@@ -22,7 +22,7 @@ import { sfx } from './audio';
 import { tr } from './i18n';
 import { profile, store } from './profile';
 
-type Kind = 'ar' | 'smg' | 'sniper' | 'shotgun' | 'pistol';
+type Kind = 'ar' | 'smg' | 'sniper' | 'shotgun';
 type Phase = RoomState | 'connecting';
 export type View = 'lobby' | 'play' | 'dead' | 'end';
 interface Remote {
@@ -30,7 +30,7 @@ interface Remote {
   x: number; y: number; z: number; yaw: number; pitch: number; alive: boolean; dead: boolean; dc: boolean;
   w: number; stance: number; lastFire: number; firedAt: number; stepD: number; seen: boolean;
 }
-interface Member { name: string; team: number; k: number; d: number; a: number; s: number }
+interface Member { name: string; team: number; k: number; d: number; a: number; s: number; bot: boolean }
 interface Actions { jump: boolean; reload: boolean; crouch: boolean; swap: number; pause: boolean }
 
 // movement tuning (m/s, m/s²)
@@ -194,6 +194,7 @@ export class App implements GameHandle {
     h.onAgain = () => { if (this.againSent) return; this.againSent = true; this.net.send({ t: 'again' }); h.endReady(); };
     h.onMenu = () => this.exit(true);
     h.onTeam = () => this.net.send({ t: 'team', tm: 1 - this.myTeam });
+    h.onBots = () => this.net.send({ t: 'bots', on: !this.lastLobby?.bots });
     h.onClass = (c) => this.setClass(c);
     h.onBoard = (open) => { this.boardToggle = open; this.boardT = 0; };
     h.onRetry = () => this.net.reconnect();
@@ -319,7 +320,7 @@ export class App implements GameHandle {
     if (this.view !== 'lobby') this.setView('lobby');
     const mine = m.pl.find((p: LobbyPlayer) => p.id === this.myId);
     if (mine) this.myTeam = mine.tm;
-    this.hud.lobby({ room: this.net.room, pub: this.pub, st: m.st, left: m.left, host: m.host, me: this.myId, myTeam: this.myTeam, cls: this.cls, pl: m.pl, min: m.min, max: m.max, ts: m.ts, link: this.inviteLink() });
+    this.hud.lobby({ room: this.net.room, pub: this.pub, st: m.st, left: m.left, host: m.host, me: this.myId, myTeam: this.myTeam, cls: this.cls, pl: m.pl, min: m.min, max: m.max, ts: m.ts, link: this.inviteLink(), bots: !!m.bots });
     if (m.st === 'countdown') {
       if (m.left <= 5 && m.left !== this.lastBeep) { this.lastBeep = m.left; sfx.beep(false); }
     } else this.lastBeep = -1;
@@ -331,8 +332,8 @@ export class App implements GameHandle {
     const joining = this.phase === 'connecting' || this.phase === 'play';
     this.resetMatch();
     this.goAt = m.go; this.endAt = m.end; this.lim = m.lim; this.myTeam = m.tm; this.sc = [m.sc[0], m.sc[1]]; this.radarUntil = [m.ra[0], m.ra[1]];
-    for (const [id, name, team, k, d, a, s] of m.pl) {
-      this.roster.set(id, { name, team, k, d, a, s });
+    for (const [id, name, team, k, d, a, s, bot] of m.pl) {
+      this.roster.set(id, { name, team, k, d, a, s, bot: !!bot });
       if (id !== this.myId) this.addRemote(id, name, team);
     }
     this.inMatch = this.roster.has(this.myId);
@@ -447,16 +448,16 @@ export class App implements GameHandle {
         break;
       }
       case 'j': {
-        const id = e[1] as number, name = e[2] as string, team = e[3] as number;
+        const id = e[1] as number, name = e[2] as string, team = e[3] as number, bot = !!e[4];
         if (id === this.myId || this.roster.has(id)) return;
-        this.roster.set(id, { name, team, k: 0, d: 0, a: 0, s: 0 });
+        this.roster.set(id, { name, team, k: 0, d: 0, a: 0, s: 0, bot });
         this.addRemote(id, name, team);
-        this.hud.event(tr(`${name} انضم إلى ${team === this.myTeam ? 'فريقك' : 'الفريق الآخر'}`, `${name} joined ${team === this.myTeam ? 'your team' : 'the enemy team'}`), 'join');
+        if (!bot) this.hud.event(tr(`${name} انضم إلى ${team === this.myTeam ? 'فريقك' : 'الفريق الآخر'}`, `${name} joined ${team === this.myTeam ? 'your team' : 'the enemy team'}`), 'join');
         break;
       }
       case 'x': {
         const id = e[1] as number, r = this.remotes.get(id);
-        if (r) { this.hud.event(tr(`${r.name} غادر المباراة`, `${r.name} left the match`), 'leave'); r.char.dispose(); this.remotes.delete(id); }
+        if (r) { if (!this.roster.get(id)?.bot) this.hud.event(tr(`${r.name} غادر المباراة`, `${r.name} left the match`), 'leave'); r.char.dispose(); this.remotes.delete(id); }
         this.roster.delete(id);
         break;
       }
@@ -734,7 +735,7 @@ export class App implements GameHandle {
       const moved = Math.hypot(x - r.x, z - r.z), spd = moved / Math.max(dt, 1e-3), vy = (y - r.y) / Math.max(dt, 1e-3);
       if (alive || !r.dead) { r.x = x; r.y = y; r.z = z; r.yaw = yaw; r.pitch = pitch; }
       r.alive = alive; r.stance = s[8] ?? 0;
-      if (alive) { r.char.root.position.set(r.x, r.y, r.z); r.char.root.rotation.y = r.yaw; }
+      if (alive) { r.char.root.visible = true; r.char.root.position.set(r.x, r.y, r.z); r.char.root.rotation.y = r.yaw; }
       r.char.update(dt, Math.min(spd, 9), pitch, alive, r.stance);
       if (alive) r.char.tag.visible = r.ally;
       else if (!r.dead) r.char.root.visible = false; // left the arena without dying (connection lost)
@@ -841,7 +842,7 @@ export class App implements GameHandle {
     const rows: BoardRow[] = [];
     for (const [id, m] of this.roster) {
       const alive = id === this.myId ? this.alive : !!this.remotes.get(id)?.alive;
-      rows.push([id, m.name, m.team, m.k, m.d, m.a, m.s, alive]);
+      rows.push([id, m.name, m.team, m.k, m.d, m.a, m.s, alive, m.bot]);
     }
     return { me: this.myId, myTeam: this.myTeam, sc: this.sc, lim: this.lim, secs: this.secsLeft(), rows };
   }

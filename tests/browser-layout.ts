@@ -27,7 +27,7 @@ const PROFILES: { name: string; opts: any; portrait?: boolean; en?: boolean }[] 
   { name: 'en-pixel-7-landscape', opts: devices['Pixel 7 landscape'], en: true },
   { name: 'en-desktop-1366', opts: { viewport: { width: 1366, height: 768 } }, en: true },
 ];
-const KEY = ['mmwrap', 'score', 'tr', 'vit', 'wpn', 'tfire', 'tfire2', 'tjump', 'treload', 'tcrouch', 'tads', 'tswap', 'joy'];
+const KEY = ['mmwrap', 'score', 'tr', 'vit', 'wpn', 'tfire', 'tfire2', 'tjump', 'treload', 'tcrouch', 'tads', 'joy'];
 const EXTRA = 10; // separate test connections so the room is full (12): lobby list and results table at full size
 // (the 12th joins only after the lobby checks: a full room starts its countdown on its own)
 

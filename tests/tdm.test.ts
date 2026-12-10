@@ -2,7 +2,7 @@
 // Run: npx tsx tests/tdm.test.ts
 import { Game } from '../server/src/game';
 import { TDM, CLASSES, F_ALIVE, F_DC, F_PROT, reserveFor, type Inv } from '../shared/tdm';
-import { WEAPONS, PISTOL } from '../shared/weapons';
+import { WEAPONS } from '../shared/weapons';
 import * as C from '../shared/constants';
 
 let T = 1_700_000_000_000;
@@ -34,7 +34,8 @@ class P {
   state() { this.send({ t: 'dbg', c: 'state' }); return JSON.parse(this.last('note').k); }
 }
 function adv(g: Game, ms: number) { for (let t = 0; t < ms; t += 50) { T += 50; g.tick(); } }
-const mk = (o: Record<string, unknown> = {}) => new Game('t', { now, manual: true, test: true, seed: 7, ...o });
+// the rule tests below run without bots (bots: false); the bot section at the end turns them on
+const mk = (o: Record<string, unknown> = {}) => new Game('t', { now, manual: true, test: true, seed: 7, bots: false, ...o });
 
 /** private match with n players: host presses start, countdown, start freeze, play */
 function match(n: number, o: Record<string, unknown> = {}) {
@@ -114,8 +115,8 @@ function duel(g: Game, a: P, b: P) {
   const st = a.last('start');
   ok(st && st.pl.length === 5 && st.lim === TDM.SCORE_LIMIT && st.sc[0] === 0 && st.end - st.go === TDM.MATCH_MS, 'start: roster of 5, score limit 50, 10 minute clock');
   const all = [a, b, c, d, e];
-  ok(all.every((p) => p.last('spawn') && p.inv()?.sl.length === 2), 'everyone spawns with a loadout');
-  ok(a.inv().sl[0][0] === CLASSES[2].w && a.inv().sl[1][0] === PISTOL && a.inv().sl[0][2] === reserveFor(CLASSES[2].w), 'chosen class (sniper) + pistol, reserve ammo per weapon');
+  ok(all.every((p) => p.last('spawn') && p.inv()?.sl.length === 1), 'everyone spawns with one weapon (the game has four, no pistol)');
+  ok(a.inv().sl[0][0] === CLASSES[2].w && a.inv().sl[0][2] === reserveFor(CLASSES[2].w) && WEAPONS.length === 4, 'chosen weapon (sniper) with its reserve ammo; exactly four weapons exist');
   const side = (p: P) => Math.sign(p.last('spawn').x);
   ok(all.every((p) => side(p) === (p.team === 0 ? -1 : 1)), 'team 0 starts west, team 1 east (team start points)');
   const pos = all.map((p) => p.last('spawn')); let minD = 99;
@@ -214,7 +215,7 @@ function duel(g: Game, a: P, b: P) {
   duel(g, a, b); shootDead(g, a, b); adv(g, 100);
   const e = b.last('end');
   ok(g.state === 'end' && e?.why === 'score' && e.win === a.team && e.sc[a.team] === TDM.SCORE_LIMIT, `first to ${TDM.SCORE_LIMIT}: match ends, winner team`);
-  ok(e.r.length === 2 && e.r[0][0] === a.id && e.mvp === a.id && e.r[0].length === 9, 'results rows sorted by score, MVP from the winners');
+  ok(e.r.length === 2 && e.r[0][0] === a.id && e.mvp === a.id && e.r[0].length === 10 && e.r[0][9] === 0, 'results rows sorted by score, MVP from the winners, people not flagged as bots');
   ok(e.r[0][8] > 0 && e.r[0][7] >= 100, 'results include damage and accuracy');
   const late = new P(g, 'Late');
   ok(late.last('reject')?.reason === 'started' && late.last('reject').left > 0, 'joining during the results screen is refused with a wait time');
@@ -245,7 +246,7 @@ function duel(g: Game, a: P, b: P) {
   const counts = () => [ps.filter((p) => p.team === 0).length, ps.filter((p) => p.team === 1).length];
   const [c0, c1] = counts();
   const j = new P(g, 'Joiner');
-  ok(j.last('welcome')?.st === 'play' && !!j.last('start') && !!j.last('spawn') && j.inv()?.sl.length === 2, 'join in progress: welcome + start + spawn + loadout');
+  ok(j.last('welcome')?.st === 'play' && !!j.last('start') && !!j.last('spawn') && j.inv()?.sl.length === 1, 'join in progress: welcome + start + spawn + weapon');
   ok(j.team === (c0 < c1 ? 0 : 1), 'joiner goes to the smaller team');
   adv(g, 100);
   ok(ps[0].events('j').some((e: any[]) => e[1] === j.id && e[3] === j.team), 'others get a join event with the team');
@@ -353,6 +354,89 @@ function duel(g: Game, a: P, b: P) {
   g.disconnect(a.c); g.disconnect(b.c);
   adv(g, TDM.RECONNECT_MS + 500);
   ok(g.state === 'lobby' && g.players.size === 0, 'empty room resets to an idle lobby');
+}
+
+// ------------------------------------------------------------------ bots fill the teams
+{
+  const g = mk({ bots: true });
+  const a = new P(g, 'A');
+  ok(a.last('lobby').bots === true && a.last('lobby').min === 1, 'private room: bots on by default, one person is enough to start');
+  const b = new P(g, 'B');
+  b.send({ t: 'bots', on: false }); adv(g, 50);
+  ok(g.botsOn === true, 'only the host can switch bots off');
+  a.send({ t: 'bots', on: false }); adv(g, 50);
+  ok(g.botsOn === false && a.last('lobby').bots === false && a.last('lobby').min === TDM.MIN_PLAYERS, 'the host switches bots off (people only, two needed)');
+  a.send({ t: 'bots', on: true }); adv(g, 50);
+  ok(g.botsOn === true && a.last('lobby').bots === true, 'and back on');
+  b.send({ t: 'leave' }); adv(g, 50);
+  a.send({ t: 'go' }); adv(g, TDM.PRIVATE_SECONDS * 1000 + 100);
+  const st = a.last('start');
+  const bots = st.pl.filter((r: any[]) => r[7] === 1);
+  ok(g.state === 'start' && st.pl.length === 12 && bots.length === 11, `one person starts a full 6 v 6: 11 bots in the roster (${st.pl.length})`);
+  ok([0, 1].every((t) => st.pl.filter((r: any[]) => r[2] === t).length === 6), 'bots fill both teams to six');
+  ok(bots.every((r: any[]) => /^Bot /.test(r[1])) && new Set(bots.map((r: any[]) => r[1])).size === 11, 'bots have distinct names marked "Bot"');
+  adv(g, TDM.START_SECONDS * 1000 + 100);
+  ok(g.state === 'play', 'the bot match plays');
+  const botPs = g.bots();
+  ok(botPs.every((p) => p.alive && p.sl.length === 1 && p.sl[0].w >= 0 && p.sl[0].w < 4), 'every bot spawned with one of the four weapons');
+  ok(a.snap().p.every((q: number[]) => (q[6] & F_DC) === 0), 'bots are never shown as disconnected');
+  const p0 = new Map(botPs.map((p) => [p.id, [p.x, p.z]]));
+  adv(g, 5000);
+  const moved = botPs.filter((p) => { const o = p0.get(p.id)!; return Math.hypot(p.x - o[0], p.z - o[1]) > 2; }).length;
+  ok(moved >= 9, `bots move through the map on their own (${moved}/11 moved more than 2 m in 5 s)`);
+  // a minute of play: bots find each other and fight through the normal weapon rules
+  let tickMax = 0, tickSum = 0, ticks = 0;
+  for (let t = 0; t < 60_000; t += 50) { T += 50; const t0 = performance.now(); g.tick(); const d = performance.now() - t0; tickMax = Math.max(tickMax, d); tickSum += d; ticks++; }
+  const kills = g.inMatch().reduce((n, p) => n + p.kills, 0), shots = g.bots().reduce((n, p) => n + p.shots, 0), hits = g.bots().reduce((n, p) => n + p.hits, 0);
+  ok(kills >= 6 && g.score[0] + g.score[1] === kills - 0, `bots fight: ${kills} kills in 60 s, team score ${g.score.join('-')}`);
+  ok(shots > 0 && hits / shots > 0.1 && hits / shots < 0.8, `bot accuracy is human-like, not perfect (${Math.round((hits / shots) * 100)} % of trigger pulls hit)`);
+  ok(g.bots().some((p) => p.deaths > 0) && g.bots().every((p) => p.alive || p.respawnAt > 0), 'bots die and respawn like players');
+  console.log(`  info: server tick with 12 players (11 bots): avg ${(tickSum / ticks).toFixed(3)} ms, max ${tickMax.toFixed(2)} ms`);
+  ok(tickSum / ticks < 2, 'a server tick with 11 bots stays cheap');
+  // a person joins: a bot of the joining team leaves
+  const team0 = g.bots().filter((p) => p.team === 0).length, team1 = g.bots().filter((p) => p.team === 1).length;
+  a.clear();
+  const c = new P(g, 'C'); adv(g, 100);
+  const cst = c.last('start');
+  const xs = a.events('x'), js = a.events('j');
+  ok(cst && cst.pl.length === 12 && g.bots().length === 10, `a person joining mid-match takes a bot's place (12 in the match, ${g.bots().length} bots)`);
+  ok(xs.length === 1 && js.some((e: any[]) => e[1] === c.id && e[4] === 0), 'clients see the bot leave and the person join');
+  const cTeamBots = g.bots().filter((p) => p.team === c.team).length;
+  ok(cTeamBots === (c.team === 0 ? team0 : team1) - 1, 'the bot left the joining player\'s team');
+  // the person leaves: a bot takes the slot again
+  a.clear();
+  c.send({ t: 'leave' }); adv(g, 100);
+  const jb = a.events('j').filter((e: any[]) => e[4] === 1);
+  ok(g.bots().length === 11 && jb.length === 1 && jb[0][3] === c.team, 'when a person leaves, a bot fills the slot (announced with the bot flag)');
+  ok(g.inMatch().length === 12, 'the match stays 6 v 6');
+  // no forfeit with bots; the score limit still ends the match and the results mark the bots
+  a.send({ t: 'dbg', c: 'score', a: TDM.SCORE_LIMIT - 1, b: 0 }); adv(g, 50);
+  for (let t = 0; t < 120_000 && g.state === 'play'; t += 50) { T += 50; g.tick(); }
+  const end = a.last('end');
+  ok(end && end.r.length === 12 && end.r.filter((r: any[]) => r[9] === 1).length === 11 && end.mvp > 0, `the match ends with results for people and bots (${end?.why}, bots flagged)`);
+  adv(g, TDM.END_SECONDS * 1000 + 200);
+  ok(g.state === 'lobby' && g.bots().length === 0 && g.players.size === 1, 'back in the lobby the bots are gone (they are added again at the next start)');
+  // nobody connected: bots do not keep a room alive
+  a.send({ t: 'go' }); adv(g, (TDM.PRIVATE_SECONDS + TDM.START_SECONDS) * 1000 + 300);
+  ok(g.state === 'play' && g.bots().length === 11, 'rematch with bots');
+  g.disconnect(a.c); adv(g, TDM.RECONNECT_MS + 500);
+  ok(g.state === 'lobby' && g.players.size === 0, 'when every person is gone the room resets (bots stop)');
+}
+{
+  // public room with bots: one person is enough, short countdown
+  const g = mk({ pub: true, bots: true });
+  const a = new P(g, 'A');
+  adv(g, 100);
+  ok(g.state === 'countdown' && a.last('lobby').left <= TDM.LOBBY_BOTS, `public room with bots: the countdown starts for one person (${TDM.LOBBY_BOTS} s)`);
+  a.send({ t: 'bots', on: false }); adv(g, 50);
+  ok(g.botsOn, 'public rooms always keep bots on');
+  adv(g, TDM.LOBBY_BOTS * 1000 + TDM.START_SECONDS * 1000 + 300);
+  ok(g.state === 'play' && g.inMatch().length === 12, 'the public match starts 6 v 6 with bots');
+  // 11 people join: every one replaces a bot, the 12th person fills the last slot
+  const more: P[] = []; for (let i = 0; i < 11; i++) { more.push(new P(g, 'J' + i)); adv(g, 60); }
+  ok(g.bots().length === 0 && g.connected().length === 12 && [0, 1].every((t) => g.inMatch().filter((p) => p.team === t).length === 6), 'eleven people joining replace all eleven bots: 6 v 6 people');
+  const x = new P(g, 'X'); adv(g, 50);
+  ok(x.last('reject')?.reason === 'full', 'a 13th person is turned away (full)');
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);

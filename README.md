@@ -1,15 +1,17 @@
-# ARENA 6v6 (v5)
+# ARENA 6v6 (v5.1)
 
-Online team deathmatch in the browser: **6 vs 6 real players**, **no bots**, one map (**Old Souq**), respawns,
-first team to **50 kills** or the higher score after **10 minutes** wins. Join in progress, four loadouts,
+Online team deathmatch in the browser: **6 vs 6**, real players online with **bots filling the free slots** (a bot
+leaves when a person joins its team), one map (**Old Souq**), respawns, first team to **50 kills** or the higher score
+after **10 minutes** wins. Exactly **four weapons** (assault rifle, SMG, sniper rifle, shotgun), join in progress,
 health regeneration, spawn protection, assists and a radar sweep after a 4-kill streak.
 Three.js + TypeScript + Vite on the client; Cloudflare Workers + Durable Objects + WebSockets on the server
 (one Durable Object = one isolated room). Arabic-first UI with English.
 
-**اللعبة:** قتال فرق أونلاين 6 ضد 6 بلاعبين حقيقيين فقط (بلا بوتات) على خريطة واحدة «السوق القديم». تموت وترجع
-بعد 4 ثوانٍ، أول فريق يصل 50 قتلة يفوز أو صاحب النقاط الأعلى بعد 10 دقائق. أربع فئات أسلحة (هجوم، اقتحام، قنّاص،
-مداهمة)، تجدد صحة تلقائي، حماية عند الظهور، مساعدات، ورادار للفريق بعد 4 قتلات متتالية. فريقك أزرق والأعداء
-أحمر. دخول أثناء المباراة، غرف خاصة برابط دعوة، وإعادة اتصال خلال 30 ثانية. يعمل على الكمبيوتر والجوال.
+**اللعبة:** قتال فرق أونلاين 6 ضد 6 على خريطة واحدة «السوق القديم»: لاعبون حقيقيون، والبوتات تكمل الأماكن الفارغة
+(كل لاعب يدخل يأخذ مكان بوت)، فتقدر تلعب حتى لو كنت وحدك. تموت وترجع بعد 4 ثوانٍ، أول فريق يصل 50 قتلة يفوز أو
+صاحب النقاط الأعلى بعد 10 دقائق. أربعة أسلحة فقط (بندقية هجومية، رشاش، قنّاصة، شوزن)، تجدد صحة تلقائي، حماية عند
+الظهور، مساعدات، ورادار للفريق بعد 4 قتلات متتالية. فريقك أزرق والأعداء أحمر. دخول أثناء المباراة، غرف خاصة برابط
+دعوة (المضيف يقدر يطفي البوتات)، وإعادة اتصال خلال 30 ثانية. يعمل على الكمبيوتر والجوال.
 
 ## Run locally
 ```bash
@@ -28,17 +30,27 @@ and the deploy needs no environment variables. Manual deploy: `npx wrangler depl
 ## How a match works
 1. **Menu:** PLAY 6v6 asks `/mm` for a public room (`pub-1`..`pub-6`): a running match with a free slot first
    (join in progress), else the fullest lobby. Or create a private room and share its link (`?room=CODE`).
-2. **Lobby:** two team columns; players can switch team while there is room (max 6 per team) and pick a loadout.
-   Public rooms count down once 2 players wait (15 s, 8 s when busy, 5 s when full); the host starts a private room.
+2. **Lobby:** two team columns; players can switch team while there is room (max 6 per team) and pick a weapon.
+   Open slots show the bots that will fill them. Public rooms always have bots and count down once one person waits
+   (10 s); the host starts a private room and can switch bots off (then 2 people are needed).
 3. **Start:** each team is placed on its own start area (no line of sight between them) and frozen for 5 s.
 4. **Play:** a kill scores 1 point for the team. Dead players respawn after 4 s on the safest respawn point
    (away from living enemies and out of their sight), with 2 s of protection that ends when they fire. Health
    regenerates 4.5 s after the last hit. Damage within 10 s before a teammate's kill gives an assist. 4 kills in a
    row reveal the enemies on the team minimap for 20 s; enemies who fire show for 2.2 s. No friendly fire.
-5. **Join in progress / leave:** newcomers go to the smaller team until less than 1 minute is left; a team with
-   nobody connected for 45 s forfeits.
+5. **Join in progress / leave:** newcomers go to the team with fewer people until less than 1 minute is left and take
+   a bot's place; when a person leaves (or does not come back within 30 s) a bot takes the slot. Without bots, a team
+   with nobody connected for 45 s forfeits.
 6. **End:** score limit or time → VICTORY / DEFEAT / DRAW, table per team (score, kills, deaths, assists, damage),
    MVP, then the room goes back to its lobby after 15 s for a rematch.
+
+## Bots
+Bots run on the server (`server/src/bots.ts`) through the same rules as people: they walk on a navigation grid
+(`shared/nav.ts`, 0.5 m, built once per map in ~0.2 s, A* paths) with the shared physics, see enemies only with a
+clear line of sight and a field of view, react after 0.25–0.7 s, aim with an error that settles while they track,
+and fire through the normal weapon code (fire rate, magazines, reloads, damage fall-off). They hunt toward the
+fight, react to nearby gunfire, strafe in fights and keep a range that suits their weapon. A tick with 11 bots
+costs ~0.15 ms on the server.
 
 ## Netcode and security
 - The server is authoritative: teams, spawns, inventory, ammo, reloads, damage, regeneration, protection, kills,
@@ -66,8 +78,8 @@ Dev pages: `play.html?room=test&q=high` (join a room without menus), `preview.ht
 
 ## Structure
 ```
-shared/      tdm.ts (rules, teams, loadouts), protocol.ts, physics.ts (World), weapons.ts, maps/souq.ts
-server/src   game.ts (authoritative TDM room), worker.ts (Worker + Durable Object MatchRoom + /mm)
+shared/      tdm.ts (rules, teams, loadouts), protocol.ts, physics.ts (World), nav.ts (bot navigation), weapons.ts, maps/souq.ts
+server/src   game.ts (authoritative TDM room), bots.ts (server bots), worker.ts (Worker + Durable Object MatchRoom + /mm)
 server/      dev-node.ts, prod-node.ts, node-rooms.ts (Node.js servers running the same Game)
 client/src   main.ts (splash → intro → menu → room), ui/ (menus, intro, 3D menu background), app.ts (match client),
              hud.ts + hud.css (HUD, lobby, scoreboard, results), net.ts, input.ts, effects.ts, audio.ts,
@@ -77,9 +89,9 @@ tests/       tdm.test.ts, online.test.ts, cf-worker.test.ts, browser-tdm.ts, bro
 
 ## Controls
 PC: WASD, mouse to aim, left click to fire, right click to aim down sights, Shift to sprint, C to crouch (slide while
-sprinting), Space to jump, R to reload, 1/2/Q/wheel to switch weapons, hold Tab for the scoreboard,
+sprinting), Space to jump, R to reload, hold Tab for the scoreboard,
 Esc/P for the menu (sensitivity, graphics, FPS limit).
-Mobile: left joystick, drag on the right to look, fire buttons on both sides, aim, jump, crouch, reload, swap and
+Mobile: left joystick, drag on the right to look, fire buttons on both sides, aim, jump, crouch, reload and
 scoreboard buttons.
 
 ## Graphics

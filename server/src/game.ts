@@ -1,15 +1,18 @@
 // Authoritative team deathmatch room (ARENA 6v6). Transport-agnostic: used by the Durable Object (Cloudflare)
-// and the Node servers. Real players only (no bots): two teams of up to 6, respawns, first team to the score
-// limit (or the higher score when time runs out) wins. Players may join a match in progress.
+// and the Node servers. Two teams of 6: real players, and bots filling the free slots (a bot leaves when a person
+// joins its team). Respawns; first team to the score limit (or the higher score when time runs out) wins.
+// Players may join a match in progress.
 // Room lifecycle: lobby -> countdown -> start (frozen at team start points) -> play -> end (results) -> lobby.
 import * as C from '../../shared/constants';
 import { getMap, DEFAULT_MAP } from '../../shared/maps';
 import { World, rayPlayer } from '../../shared/physics';
 import { WEAPONS, SWITCH_MS, falloffMul } from '../../shared/weapons';
-import { TDM, CLASSES, PISTOL, reserveFor, F_ALIVE, F_DC, F_RELOAD, F_PROT, CAUSE_GUN, CAUSE_SELF, type Inv } from '../../shared/tdm';
+import { TDM, CLASSES, reserveFor, F_ALIVE, F_DC, F_RELOAD, F_PROT, CAUSE_GUN, CAUSE_SELF, type Inv } from '../../shared/tdm';
 import type { C2S, S2C, PState, Ev, RoomState, ResultRow, RosterEntry } from '../../shared/protocol';
+import { navFor, type NavGrid } from '../../shared/nav';
+import { BOT_NAMES, botClass, botThink, hearShot, newMind, resetMind, type BotCtx, type BotMind } from './bots';
 
-export const VERSION = '5.0.0';
+export const VERSION = '5.1.0';
 export interface Conn { send(s: string): void; close(): void }
 export interface GameOptions {
   map?: string;
@@ -25,10 +28,12 @@ export interface GameOptions {
   manual?: boolean;
   /** test only: deterministic randomness */
   seed?: number;
+  /** bots fill the free team slots (default true; private room hosts can switch them off in the lobby) */
+  bots?: boolean;
 }
 
 interface Wpn { w: number; m: number; res: number }
-interface Player {
+export interface Player {
   id: number; name: string; token: string; conn?: Conn; team: number; cls: number; joinN: number;
   inMatch: boolean; alive: boolean; dcAt: number; lastInput: number; respawnAt: number; protUntil: number;
   x: number; y: number; z: number; yaw: number; pitch: number; stance: number; gy: number; again: boolean;
@@ -38,6 +43,8 @@ interface Player {
   dmgBy: Map<number, { d: number; t: number }>;
   hist: { t: number; x: number; y: number; z: number }[];
   invDirty: boolean; diedMsg: Extract<S2C, { t: 'died' }> | null;
+  /** set for bots (no connection) */
+  bot?: BotMind;
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -53,6 +60,9 @@ export class Game {
   score: [number, number] = [0, 0];
   radar: [number, number] = [0, 0];
   matches = 0;
+  botsOn: boolean;
+  private navGrid: NavGrid | null = null;
+  private botCtx: BotCtx;
   private nextId = 1; private joins = 0;
   private events: Ev[] = [];
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -70,7 +80,19 @@ export class Game {
     this.k = 1 / Math.max(0.01, opts.timeScale ?? 1);
     this.rnd = opts.seed !== undefined ? mulberry(opts.seed) : Math.random;
     this.spawnPts = this.world.def.spawns.map(([x, z]) => ({ x, y: this.world.groundBelow(x, 60, z), z }));
+    this.botsOn = opts.bots ?? true;
+    const g = this;
+    this.botCtx = {
+      world: this.world, get nav() { return g.nav; }, rnd: this.rnd, players: this.players,
+      botFire: (p, dirs, now) => this.fire(p, dirs, now, now),
+      botReload: (p, now) => this.reload(p, now),
+    };
   }
+  /** navigation grid for the bots (built on first use, shared per map) */
+  get nav() { return (this.navGrid ??= navFor(this.world)); }
+  /** people needed to start a match: one when bots fill the teams */
+  private minStart() { return this.botsOn ? 1 : TDM.MIN_PLAYERS; }
+  bots() { return [...this.players.values()].filter((p) => p.bot); }
   get mapId() { return this.world.def.id; }
   private sec(s: number) { return s * 1000 * this.k; }
   private ms(v: number) { return v * this.k; }
@@ -79,10 +101,11 @@ export class Game {
     const left = this.state === 'play' || this.state === 'start' ? Math.max(0, Math.round((this.endAt - this.now()) / this.k)) : 0;
     return { s: this.state, n: this.connected().length, max: TDM.MAX_PLAYERS, pub: !!this.opts.pub, left };
   }
+  /** connected people (bots never count) */
   connected() { return [...this.players.values()].filter((p) => p.conn); }
   inMatch() { return [...this.players.values()].filter((p) => p.inMatch); }
-  /** players holding a team slot: in the match (also while reconnecting) or waiting connected in the lobby */
-  teamCount(t: number) { let n = 0; for (const p of this.players.values()) if (p.team === t && (p.inMatch || p.conn)) n++; return n; }
+  /** people holding a team slot: in the match (also while reconnecting) or waiting connected in the lobby (bots excluded) */
+  teamCount(t: number) { let n = 0; for (const p of this.players.values()) if (p.team === t && !p.bot && (p.inMatch || p.conn)) n++; return n; }
 
   ensureRunning() {
     if (this.timer || this.opts.manual) return;
@@ -142,7 +165,8 @@ export class Game {
       // join in progress: into the match right away
       p.inMatch = true;
       this.resetStats(p);
-      this.events.push(['j', p.id, p.name, p.team]);
+      this.fillBots(now); // a bot of that team makes room
+      this.events.push(['j', p.id, p.name, p.team, 0]);
       this.welcome(p);
       this.spawn(p, now, this.state === 'start' ? this.startPoint(p) : undefined);
       return p;
@@ -196,14 +220,15 @@ export class Game {
     const left = this.state === 'countdown' ? Math.max(0, Math.ceil((this.countdownAt - this.now()) / 1000)) : 0;
     return {
       t: 'lobby', st: this.state, left, host: this.opts.pub ? 0 : this.host,
-      pl: this.connected().sort((a, b) => a.joinN - b.joinN).map((p) => ({ id: p.id, name: p.name, tm: p.team })), min: TDM.MIN_PLAYERS, max: TDM.MAX_PLAYERS, ts: TDM.TEAM_SIZE,
+      pl: this.connected().sort((a, b) => a.joinN - b.joinN).map((p) => ({ id: p.id, name: p.name, tm: p.team })), min: this.minStart(), max: TDM.MAX_PLAYERS, ts: TDM.TEAM_SIZE,
+      bots: this.botsOn,
     };
   }
   private broadcastLobby() { this.broadcast(this.lobbyMsg()); }
   private startMsg(p: Player): S2C {
     return {
       t: 'start', go: this.goAt, end: this.endAt, tm: p.team, sc: [this.score[0], this.score[1]], lim: TDM.SCORE_LIMIT, ra: [Math.round(this.radar[0]), Math.round(this.radar[1])],
-      pl: this.inMatch().map((q) => [q.id, q.name, q.team, q.kills, q.deaths, q.assists, q.score] as RosterEntry),
+      pl: this.inMatch().map((q) => [q.id, q.name, q.team, q.kills, q.deaths, q.assists, q.score, q.bot ? 1 : 0] as RosterEntry),
     };
   }
   private spawnMsg(p: Player): S2C { return { t: 'spawn', x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r3(p.yaw), prot: Math.round(p.protUntil) }; }
@@ -214,7 +239,7 @@ export class Game {
     switch (m.t) {
       case 'ping': this.send(p, { t: 'pong', c: Number(m.c) || 0, st: now }); return;
       case 'go':
-        if (!this.opts.pub && p.id === this.host && this.state === 'lobby' && this.connected().length >= TDM.MIN_PLAYERS) {
+        if (!this.opts.pub && p.id === this.host && this.state === 'lobby' && this.connected().length >= this.minStart()) {
           this.state = 'countdown'; this.countdownAt = now + this.sec(TDM.PRIVATE_SECONDS); this.lastLeft = -1; this.broadcastLobby();
         }
         return;
@@ -233,6 +258,10 @@ export class Game {
         else if (p.inMatch && p.alive) p.invDirty = true;
         return;
       }
+      case 'bots':
+        // private room host, in the lobby: fill the teams with bots or play people only
+        if (!this.opts.pub && p.id === this.host && this.state === 'lobby' && this.botsOn !== !!m.on) { this.botsOn = !!m.on; this.broadcastLobby(); }
+        return;
       case 'leave': this.leave(p, now); return;
       case 'again': if (this.state === 'end') p.again = true; return;
       case 'dbg': if (this.opts.test) this.debug(p, m, now); return;
@@ -272,8 +301,10 @@ export class Game {
     const c = p.conn;
     if (p.inMatch && this.state === 'end') { p.conn = undefined; p.dcAt = now; } // keeps its results row
     else {
-      if (p.inMatch && (this.state === 'start' || this.state === 'play')) this.events.push(['x', p.id]);
+      const live = p.inMatch && (this.state === 'start' || this.state === 'play');
+      if (live) this.events.push(['x', p.id]);
       this.players.delete(p.id);
+      if (live) this.fillBots(now); // a bot takes the free slot
     }
     if (this.host === p.id) this.host = this.connected()[0]?.id ?? 0;
     if (this.state === 'lobby' || this.state === 'countdown') this.broadcastLobby();
@@ -283,7 +314,7 @@ export class Game {
   // ------------------------------------------------------------------ weapons
   private giveLoadout(p: Player) {
     const w = CLASSES[p.cls]?.w ?? 0;
-    p.sl = [{ w, m: WEAPONS[w].mag, res: reserveFor(w) }, { w: PISTOL, m: WEAPONS[PISTOL].mag, res: reserveFor(PISTOL) }];
+    p.sl = [{ w, m: WEAPONS[w].mag, res: reserveFor(w) }]; // one weapon: the loadout's
     p.cur = 0; p.reloadUntil = 0; p.nextFire = 0;
   }
   private wpn(p: Player) { return p.sl[p.cur]; }
@@ -341,6 +372,7 @@ export class Game {
         const r = rayPlayer(ox, oy, oz, dx, dy, dz, q.x, q.y, q.z, o.stance > 0);
         if (r && r.t < tHit) { tHit = r.t; hit = o; head = r.head; }
       }
+      if (k === 0) hearShot(this.botCtx, p, now);
       if (k < 3 || hit) this.events.push(['f', p.id, r2(ox), r2(oy), r2(oz), r2(ox + dx * tHit), r2(oy + dy * tHit), r2(oz + dz * tHit), hit ? 1 : 0, s.w]);
       if (hit) {
         const e = dmgTo.get(hit) ?? { dmg: 0, head: false };
@@ -434,6 +466,7 @@ export class Game {
     p.x = s.x; p.z = s.z; p.y = this.world.groundBelow(s.x, 60, s.z); p.gy = p.y; p.yaw = s.yaw; p.pitch = 0; p.stance = 0;
     p.alive = true; p.hp = C.MAX_HP; p.lastDmgAt = 0; p.regenAcc = 0; p.respawnAt = 0; p.dmgBy.clear(); p.lastInput = 0; p.hist = [];
     p.protUntil = Math.max(now, this.state === 'start' ? this.goAt : now) + this.ms(TDM.PROTECT_MS);
+    if (p.bot) { if (this.rnd() < 0.15) p.cls = botClass(this.rnd); resetMind(p.bot, p, now); }
     this.giveLoadout(p);
     this.events.push(['s', p.id, r2(p.x), r2(p.y), r2(p.z), r3(p.yaw)]);
     this.send(p, this.spawnMsg(p));
@@ -455,14 +488,38 @@ export class Game {
 
   private startMatch(now: number) {
     const ps = this.connected();
-    if (ps.length < TDM.MIN_PLAYERS) { this.state = 'lobby'; this.broadcastLobby(); return; }
+    if (ps.length < this.minStart()) { this.state = 'lobby'; this.broadcastLobby(); return; }
     for (const p of [...this.players.values()]) if (!p.conn) this.players.delete(p.id);
     this.balance(ps);
     this.state = 'start'; this.goAt = now + this.sec(TDM.START_SECONDS); this.endAt = this.goAt + this.ms(TDM.MATCH_MS); this.matches++;
     this.score = [0, 0]; this.radar = [0, 0]; this.endMsg = null; this.events = []; this.teamEmptySince = [0, 0];
     for (const p of ps) { p.inMatch = true; this.resetStats(p); p.alive = false; }
+    this.fillBots(now, false);
     for (const p of ps) this.send(p, this.startMsg(p));
     for (const p of ps.sort((a, b) => a.joinN - b.joinN)) this.spawn(p, now, this.startPoint(p));
+    for (const b of this.bots()) this.spawn(b, now, this.startPoint(b));
+  }
+
+  /** bots fill each team up to its size (people first); extra bots leave. live = announce to the clients and spawn */
+  private fillBots(now: number, live = true) {
+    for (const t of [0, 1]) {
+      const people = this.teamCount(t);
+      const bots = this.bots().filter((b) => b.team === t);
+      const want = this.botsOn ? Math.max(0, TDM.TEAM_SIZE - people) : 0;
+      if (bots.length > want) {
+        // dead bots leave first, then the lowest score
+        bots.sort((a, b) => Number(a.alive) - Number(b.alive) || a.score - b.score);
+        for (const b of bots.slice(0, bots.length - want)) { this.players.delete(b.id); if (live) this.events.push(['x', b.id]); }
+      }
+      for (let i = bots.length; i < want; i++) {
+        const used = new Set([...this.players.values()].map((p) => p.name));
+        const free = BOT_NAMES.filter((n) => !used.has('Bot ' + n));
+        const name = 'Bot ' + (free.length ? free[Math.floor(this.rnd() * free.length)] : BOT_NAMES[0] + this.nextId);
+        const b = this.mk(name, '', t);
+        b.bot = newMind(this.rnd); b.cls = botClass(this.rnd); b.inMatch = true;
+        if (live) { this.events.push(['j', b.id, b.name, b.team, 1]); this.spawn(b, now, this.state === 'start' ? this.startPoint(b) : undefined); }
+      }
+    }
   }
 
   private endMatch(why: 'score' | 'time' | 'forfeit', now: number, forfeitWinner = -1) {
@@ -472,8 +529,8 @@ export class Game {
     for (const p of this.players.values()) { p.reloadUntil = 0; p.respawnAt = 0; }
     const order = (a: Player, b: Player) => b.score - a.score || b.kills - a.kills || a.deaths - b.deaths;
     const ps = this.inMatch().sort(order);
-    const rows: ResultRow[] = ps.map((p) => [p.id, p.name, p.team, p.kills, p.deaths, p.assists, p.score, Math.round(p.dmg), p.shots ? Math.round((p.hits / p.shots) * 100) : 0]);
-    const mvp = (win >= 0 ? ps.filter((p) => p.team === win) : ps)[0]?.id ?? 0;
+    const rows: ResultRow[] = ps.map((p) => [p.id, p.name, p.team, p.kills, p.deaths, p.assists, p.score, Math.round(p.dmg), p.shots ? Math.round((p.hits / p.shots) * 100) : 0, p.bot ? 1 : 0]);
+    const mvp = (win >= 0 ? ps.filter((p) => p.team === win) : ps)[0]?.id ?? 0; // bots can be MVP too
     this.endMsg = { t: 'end', win, sc: [this.score[0], this.score[1]], r: rows, dur: Math.max(0, Math.round(now - this.goAt)), mvp, why };
     this.broadcast(this.endMsg);
   }
@@ -506,12 +563,12 @@ export class Game {
 
     switch (this.state) {
       case 'lobby':
-        if (conn >= TDM.MIN_PLAYERS && (this.opts.pub || conn >= TDM.MAX_PLAYERS)) {
-          this.state = 'countdown'; this.countdownAt = now + this.sec(this.opts.pub ? TDM.LOBBY_SECONDS : TDM.LOBBY_FULL); this.lastLeft = -1;
+        if (conn >= this.minStart() && (this.opts.pub || conn >= TDM.MAX_PLAYERS)) {
+          this.state = 'countdown'; this.countdownAt = now + this.sec(!this.opts.pub ? TDM.LOBBY_FULL : this.botsOn ? TDM.LOBBY_BOTS : TDM.LOBBY_SECONDS); this.lastLeft = -1;
         }
         break;
       case 'countdown': {
-        if (conn < TDM.MIN_PLAYERS) { this.state = 'lobby'; this.broadcastLobby(); break; }
+        if (conn < this.minStart()) { this.state = 'lobby'; this.broadcastLobby(); break; }
         const target = conn >= TDM.MAX_PLAYERS ? TDM.LOBBY_FULL : conn >= TDM.BUSY_AT ? TDM.LOBBY_BUSY : 1e9;
         if (this.countdownAt - now > this.sec(target)) this.countdownAt = now + this.sec(target);
         if (now >= this.countdownAt) { this.startMatch(now); break; }
@@ -527,7 +584,9 @@ export class Game {
         this.timers(now, dt);
         if (this.state !== 'play') break;
         if (now >= this.endAt) { this.endMatch('time', now); break; }
-        // forfeit: one team has nobody connected for a while
+        for (const p of this.players.values()) if (p.bot && p.alive) botThink(this.botCtx, p, p.bot, now, dt);
+        if (this.botsOn) break; // bots keep both teams playing: no forfeit
+        // forfeit (people only): one team has nobody connected for a while
         for (const t of [0, 1]) {
           const here = this.inMatch().some((p) => p.team === t && p.conn);
           if (here) this.teamEmptySince[t] = 0; else if (!this.teamEmptySince[t]) this.teamEmptySince[t] = now;
@@ -550,14 +609,14 @@ export class Game {
   private timers(now: number, dt: number) {
     for (const p of [...this.players.values()]) {
       if (!p.inMatch) continue;
-      if (!p.conn && p.dcAt && now - p.dcAt > this.ms(TDM.RECONNECT_MS)) { this.players.delete(p.id); this.events.push(['x', p.id]); continue; }
+      if (!p.conn && !p.bot && p.dcAt && now - p.dcAt > this.ms(TDM.RECONNECT_MS)) { this.players.delete(p.id); this.events.push(['x', p.id]); this.fillBots(now); continue; }
       if (p.alive) {
         if (p.reloadUntil && now >= p.reloadUntil) this.finishReload(p);
         if (p.hp < C.MAX_HP && now - p.lastDmgAt > this.ms(TDM.REGEN_DELAY_MS)) {
           p.regenAcc += (TDM.REGEN_PER_S * dt) / this.k;
           const d = Math.floor(p.regenAcc); if (d > 0) { p.regenAcc -= d; p.hp = Math.min(C.MAX_HP, p.hp + d); }
         }
-      } else if (p.conn && p.respawnAt && now >= p.respawnAt && this.state === 'play') this.spawn(p, now);
+      } else if ((p.conn || p.bot) && p.respawnAt && now >= p.respawnAt && this.state === 'play') this.spawn(p, now);
       p.hist.push({ t: now, x: p.x, y: p.y, z: p.z }); if (p.hist.length > 12) p.hist.shift();
     }
   }
@@ -567,7 +626,7 @@ export class Game {
     for (const p of this.players.values()) {
       if (!p.inMatch) continue;
       const s = p.sl[p.cur];
-      const fl = (p.alive ? F_ALIVE : 0) | (p.conn ? 0 : F_DC) | (p.reloadUntil ? F_RELOAD : 0) | (p.alive && now < p.protUntil ? F_PROT : 0);
+      const fl = (p.alive ? F_ALIVE : 0) | (p.conn || p.bot ? 0 : F_DC) | (p.reloadUntil ? F_RELOAD : 0) | (p.alive && now < p.protUntil ? F_PROT : 0);
       ps.push([p.id, r2(p.x), r2(p.y), r2(p.z), r3(p.yaw), r3(p.pitch), fl, s ? s.w : -1, p.stance]);
     }
     const head = `{"t":"snap","st":${now},"ph":"${this.state}","sc":[${this.score[0]},${this.score[1]}],"p":${JSON.stringify(ps)},"ev":${JSON.stringify(this.events)}`;
@@ -584,7 +643,7 @@ export class Game {
     const n = (k: string, d = 0) => (Number.isFinite(Number(m[k])) ? Number(m[k]) : d);
     switch (m.c) {
       case 'go':
-        if (this.state === 'lobby' || this.state === 'countdown') { if (this.connected().length >= TDM.MIN_PLAYERS) this.startMatch(now); }
+        if (this.state === 'lobby' || this.state === 'countdown') { if (this.connected().length >= this.minStart()) this.startMatch(now); }
         else if (this.state === 'start') { this.goAt = now; for (const q of this.players.values()) if (q.alive) q.protUntil = Math.min(q.protUntil, now + this.ms(TDM.PROTECT_MS)); }
         break;
       case 'tp': p.x = n('x'); p.y = n('y'); p.z = n('z'); p.gy = p.y; p.hist = []; this.send(p, { t: 'corr', x: p.x, y: p.y, z: p.z }); break;

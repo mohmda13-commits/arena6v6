@@ -12,7 +12,8 @@ export type C2S =
   | { t: 'i'; x: number; y: number; z: number; yaw: number; pitch: number; c?: number } // local state; c = stance 0 stand / 1 crouch / 2 slide
   | { t: 's'; d: number[]; rt: number } // shoot: flat list of pellet dirs [dx,dy,dz,...], rt = render time (lag comp)
   | { t: 'r' } // reload
-  | { t: 'sw'; s: number } // switch to weapon slot 0 / 1
+  | { t: 'sw'; s: number } // switch weapon slot (one weapon per loadout: kept for older clients, no effect)
+  | { t: 'bots'; on: boolean } // private room host, lobby: fill the free team slots with bots (default on)
   | { t: 'leave' } // leave the room now
   | { t: 'again' } // results screen: ready for the next match in this room
   | { t: 'ping'; c: number }
@@ -24,19 +25,19 @@ export type PState = number[];
  *  ['f', shooter, ox,oy,oz, ex,ey,ez, hitFlesh, weaponIdx]  shot
  *  ['k', killer|0, victim, head, weaponIdx, cause (CAUSE_*), assister|0]  kill
  *  ['s', id, x, y, z, yaw]  (re)spawn
- *  ['j', id, name, team]  joined the match in progress / ['x', id] left the match
+ *  ['j', id, name, team, bot 0/1]  joined the match in progress (people, or a bot filling a slot) / ['x', id] left the match
  *  ['u', team, untilServerMs]  radar sweep for a team */
 export type Ev = (string | number)[];
-/** results row: [id, name, team, kills, deaths, assists, score, damage, accuracy %] */
-export type ResultRow = [number, string, number, number, number, number, number, number, number];
+/** results row: [id, name, team, kills, deaths, assists, score, damage, accuracy %, bot 0/1] */
+export type ResultRow = [number, string, number, number, number, number, number, number, number, number];
 export interface LobbyPlayer { id: number; name: string; tm: number }
-/** roster entry: [id, name, team, kills, deaths, assists, score] */
-export type RosterEntry = [number, string, number, number, number, number, number];
+/** roster entry: [id, name, team, kills, deaths, assists, score, bot 0/1] */
+export type RosterEntry = [number, string, number, number, number, number, number, number];
 
 export type S2C =
   | { t: 'welcome'; id: number; token: string; room: string; pub: boolean; map: string; st: RoomState; max: number; v: string }
   | { t: 'reject'; reason: 'started' | 'full'; left: number }
-  | { t: 'lobby'; st: RoomState; left: number; host: number; pl: LobbyPlayer[]; min: number; max: number; ts: number }
+  | { t: 'lobby'; st: RoomState; left: number; host: number; pl: LobbyPlayer[]; min: number; max: number; ts: number; bots: boolean }
   /** match start (or joining / reconnecting mid-match): roster, scores, limits; go = freeze ends, end = time limit (server ms) */
   | { t: 'start'; go: number; end: number; tm: number; pl: RosterEntry[]; sc: [number, number]; lim: number; ra: [number, number] }
   /** your own (re)spawn */

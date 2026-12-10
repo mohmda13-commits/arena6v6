@@ -240,6 +240,22 @@ async function main() {
     await sleep(400);
     ok(pr[1].closed, 'a message above the 16 KB limit closes that socket only');
 
+    // ---- 8. bots on the production server: one person gets a full 6 v 6, bots fight, a second person replaces one
+    const solo = await clients(PROD_PORT, `bots-${uid()}`, 1, 1, 'S'); all.push(...solo);
+    const sst = await startPrivate(solo);
+    ok(sst[0].pl.length === 12 && sst[0].pl.filter((r: any[]) => r[7] === 1).length === 11, 'production server: one person starts 6 v 6 with 11 bots');
+    const k0 = solo[0].events.filter((e) => e[0] === 'k').length;
+    const pos0 = new Map<number, number[]>(); for (const q of solo[0].lastSnap!.p) pos0.set(q[0], q);
+    await sleep(15000);
+    const kills = solo[0].events.filter((e) => e[0] === 'k').length - k0, botShots = solo[0].events.filter((e) => e[0] === 'f' && e[1] !== solo[0].id).length;
+    const movedN = solo[0].lastSnap!.p.filter((q: number[]) => { const a = pos0.get(q[0]); return a && q[0] !== solo[0].id && Math.hypot(q[1] - a[1], q[3] - a[3]) > 3; }).length;
+    ok(movedN >= 6 && botShots > 20, `bots roam and shoot in real time (${movedN} of 11 moved > 3 m, ${botShots} shots seen by the client)`);
+    console.log(`  info: kills in 15 s of a real-time bot match: ${kills}`);
+    metrics['bot match: kills in the first 15 s (real time)'] = kills;
+    const j2 = new Client(PROD_PORT, solo[0].room, 'Joiner', '', 1); await j2.open(); all.push(j2);
+    await j2.any((m) => m.t === 'spawn', 5000, 'spawn');
+    ok((j2.keep.start.pl as any[][]).filter((r) => r[7] === 1).length === 10, 'a second person joining the bot match takes a bot\'s place');
+
     const health = await getJSON(TEST_PORT, '/health');
     metrics['rooms alive on the test server'] = health.rooms; metrics['players connected'] = health.players;
   } finally {

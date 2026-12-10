@@ -1,5 +1,5 @@
 // Team deathmatch rules (ARENA 6v6), shared by the authoritative server and the client (HUD, prediction, menus).
-import { WEAPONS, PISTOL } from './weapons';
+import { WEAPONS } from './weapons';
 
 export const TDM = {
   MAX_PLAYERS: 12,
@@ -7,6 +7,8 @@ export const TDM = {
   MIN_PLAYERS: 2,
   /** public room: countdown once MIN_PLAYERS wait in the lobby (shorter when many are waiting) */
   LOBBY_SECONDS: 15, LOBBY_BUSY: 8, LOBBY_FULL: 5, BUSY_AT: 6,
+  /** public room with bots: one person is enough, the countdown is short */
+  LOBBY_BOTS: 10,
   /** private room: countdown after the host presses start */
   PRIVATE_SECONDS: 5,
   /** in-world freeze at match start (players at their team start points) */
@@ -46,7 +48,7 @@ export const TEAMS = [
 ];
 export const ALLY_COLOR = '#45a8ff', ENEMY_COLOR = '#ff5148';
 
-/** loadouts: primary weapon (+ the sidearm). Reserve ammo is refilled on every respawn. */
+/** loadouts: one weapon each (the game has exactly four). Reserve ammo is refilled on every respawn. */
 export const CLASSES = [
   { id: 'assault', ar: 'هجوم', en: 'Assault', w: 0, descAr: 'بندقية متوازنة لكل المسافات', descEn: 'Balanced rifle for every range' },
   { id: 'rusher', ar: 'اقتحام', en: 'Rusher', w: 1, descAr: 'رشاش سريع وحركة أسرع', descEn: 'Fast SMG, faster movement' },
@@ -54,8 +56,7 @@ export const CLASSES = [
   { id: 'breacher', ar: 'مداهمة', en: 'Breacher', w: 3, descAr: 'خرطوش للقتال القريب', descEn: 'Shotgun for close quarters' },
 ];
 /** reserve rounds carried for a weapon at spawn */
-export const reserveFor = (w: number) => (w === PISTOL ? 48 : Math.max(20, WEAPONS[w].mag * 4));
-export { PISTOL };
+export const reserveFor = (w: number) => Math.max(20, WEAPONS[w].mag * 4);
 
 /** player inventory as sent to its owner: slots [weapon idx, rounds in mag, reserve rounds], current slot */
 export interface Inv { sl: [number, number, number][]; cur: number; cls: number }
