@@ -186,7 +186,7 @@
 #hud .linv>span{font-size:11px;opacity:.7}#hud .linv>b{font-size:19px;letter-spacing:3px;color:var(--acc)}
 #hud .linv input{grid-column:1/-1;width:100%;min-width:0;padding:8px;border-radius:7px;border:1px solid #ffffff26;background:#0008;font-size:12px;cursor:text;user-select:text;-webkit-user-select:text}
 #hud .linv button{padding:9px 12px;border-radius:8px;background:#2a2d38;border:1px solid #ffffff2a;font-size:13px;font-weight:800;pointer-events:auto}
-#hud .lteams{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-height:120px}
+#hud .lteams{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;min-height:120px}
 #hud .lteam h4{display:flex;justify-content:space-between;align-items:center;padding:4px 8px;margin-bottom:4px;border-radius:7px;font-size:12px;letter-spacing:1px}
 #hud .lteam.mine h4{background:#45a8ff2a;color:#b5dcff}#hud .lteam.other h4{background:#ff51482a;color:#ffc2bc}
 #hud .lteam h4 span{font-variant-numeric:tabular-nums;opacity:.8}
@@ -348,7 +348,8 @@
   #hud .linv button{padding:6px 9px;font-size:12px}
   #hud .lcard .wait{padding:8px;font-size:12.5px}#hud .btn-start{min-height:42px;font-size:15px}
   #hud .lh h2{font-size:15px;white-space:nowrap}#hud .lh p{font-size:10.5px}
-  #hud .lswap,#hud .lleave{min-height:34px;font-size:12px;padding:6px 10px}
+  #hud .lswap,#hud .lleave,#hud .lfoot .lbots{min-height:34px;font-size:12px;padding:6px 10px;white-space:nowrap}
+  #hud .lfoot .lbots{gap:5px}#hud .lfoot .lbots svg{width:15px;height:15px}#hud .lfoot .lbots .lbl{display:none}#hud .lfoot{gap:6px}
   #hud .ecard2{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr);grid-template-rows:auto auto auto minmax(0,1fr);column-gap:12px;row-gap:6px;align-items:start}
   #hud .ecard2>.eh{grid-area:1/1}#hud .ecard2>.estats{grid-area:2/1}#hud .ecard2>.ebtn{grid-area:3/1}#hud .ecard2>.enote{grid-area:4/1;align-self:start}
   #hud .ecard2>.etable{grid-area:1/2/5/3;max-height:100%;min-height:0;align-self:stretch;grid-template-columns:1fr}
@@ -367,6 +368,8 @@
 }
 /* portrait phones: stack */
 @media (max-width:520px){
+  #hud .lfoot{gap:6px}#hud .lfoot button{white-space:nowrap;padding:8px 10px;font-size:13px;min-width:0}
+  #hud .lfoot .lbots{gap:5px;padding:8px 10px}#hud .lfoot .lbots .lbl{display:none}
   #hud .bcols,#hud .etable{grid-template-columns:1fr}
   #hud .clsr{grid-template-columns:repeat(2,minmax(0,1fr))}
   #hud #lobby,#hud.ar #lobby{justify-content:center}
@@ -379,3 +382,5 @@
 #hud .lbots{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid #ffffff30;background:#1d2029;font-size:14px;font-weight:800;pointer-events:auto;opacity:.8}
 #hud .lbots.on{background:#1f3a2a;border-color:#5fd38d80;opacity:1}
 #hud .lbots svg{width:18px;height:18px}
+#hud .lbots b{letter-spacing:1px;font-size:10px;color:#ffd27a}
+#hud .lbots.lv0 b{color:#7fe0a0}#hud .lbots.lv2 b{color:#ffad5a}#hud .lbots.lv3 b{color:#ff6b5a}

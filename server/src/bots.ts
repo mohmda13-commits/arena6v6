@@ -4,7 +4,7 @@
 // (fire rate, magazine, reloads, damage fall-off, lag compensation for the victims).
 import * as C from '../../shared/constants';
 import { WEAPONS } from '../../shared/weapons';
-import { CLASSES } from '../../shared/tdm';
+import { CLASSES, BOT_LEVELS, BOT_LEVEL_DEFAULT } from '../../shared/tdm';
 import { dirFromAngles, type World, type Body } from '../../shared/physics';
 import type { NavGrid } from '../../shared/nav';
 import type { Player } from './game';
@@ -13,6 +13,7 @@ export const BOT_NAMES = ['Rami', 'Saif', 'Nasser', 'Fahad', 'Khalid', 'Omar', '
 
 export interface BotMind {
   skill: number; // 0..1: reaction, aim and movement quality
+  level: number; reactK: number; errK: number; hearK: number; scanK: number; headP: number; aimHead: boolean; // difficulty (BOT_LEVELS)
   body: Body;
   path: number[]; pi: number; goalX: number; goalY: number; goalZ: number; hasGoal: boolean; goalUntil: number; repathAt: number;
   target: number; seenAt: number; visibleAt: number; react: number;
@@ -38,15 +39,24 @@ export function botClass(rnd: () => number) {
   return Math.max(0, CLASSES.findIndex((c) => c.id === id));
 }
 
-export function newMind(rnd: () => number): BotMind {
-  return {
-    skill: 0.35 + rnd() * 0.4,
+/** set a bot's difficulty: rolls its skill inside the level's range */
+export function applyLevel(m: BotMind, level: number, rnd: () => number) {
+  const L = BOT_LEVELS[Math.max(0, Math.min(BOT_LEVELS.length - 1, level | 0))];
+  m.level = level; m.skill = L.skill[0] + rnd() * (L.skill[1] - L.skill[0]);
+  m.reactK = L.react; m.errK = L.err; m.hearK = L.hear; m.scanK = L.scan; m.headP = L.head;
+}
+
+export function newMind(rnd: () => number, level = BOT_LEVEL_DEFAULT): BotMind {
+  const m: BotMind = {
+    skill: 0.5, level: 1, reactK: 1, errK: 1, hearK: 1, scanK: 1, headP: 0, aimHead: false,
     body: { x: 0, y: 0, z: 0, vy: 0, onGround: true },
     path: [], pi: 0, goalX: 0, goalY: 0, goalZ: 0, hasGoal: false, goalUntil: 0, repathAt: 0,
     target: 0, seenAt: 0, visibleAt: 0, react: 0, lastSeenX: 0, lastSeenY: 0, lastSeenZ: 0, lastSeenT: -1e9,
     heardX: 0, heardZ: 0, heardT: -1e9, errYaw: 0, errPitch: 0, strafe: 1, strafeUntil: 0, crouchUntil: 0,
     burst: 0, pauseUntil: 0, nextScan: 0, stuckSince: 0, checkX: 0, checkZ: 0, checkT: 0, jump: false, wiggleUntil: 0,
   };
+  applyLevel(m, level, rnd);
+  return m;
 }
 
 /** after a (re)spawn: forget the previous life */
@@ -61,7 +71,7 @@ export function resetMind(m: BotMind, p: Player, now: number) {
 export function hearShot(ctx: BotCtx, shooter: Player, now: number) {
   for (const b of ctx.players.values()) {
     const m = b.bot; if (!m || !b.alive || b.team === shooter.team) continue;
-    if (Math.hypot(b.x - shooter.x, b.z - shooter.z) < 45) { m.heardX = shooter.x; m.heardZ = shooter.z; m.heardT = now; }
+    if (Math.hypot(b.x - shooter.x, b.z - shooter.z) < 45 * m.hearK) { m.heardX = shooter.x; m.heardZ = shooter.z; m.heardT = now; }
   }
 }
 
@@ -100,9 +110,9 @@ function perceive(ctx: BotCtx, p: Player, m: BotMind, now: number) {
     if (best.id !== m.target) {
       // new target: reaction time and an initial aim error that settles while the bot tracks
       const d = Math.hypot(best.x - p.x, best.z - p.z);
-      m.target = best.id; m.seenAt = now;
-      m.react = (520 - m.skill * 260) + ctx.rnd() * 160 + (d > 40 ? 120 : 0);
-      const e = 0.07 + 0.2 * (1 - m.skill);
+      m.target = best.id; m.seenAt = now; m.aimHead = ctx.rnd() < m.headP;
+      m.react = ((520 - m.skill * 260) + ctx.rnd() * 160 + (d > 40 ? 120 : 0)) * m.reactK;
+      const e = (0.07 + 0.2 * (1 - m.skill)) * m.errK;
       m.errYaw = (ctx.rnd() < 0.5 ? -1 : 1) * e * (0.5 + ctx.rnd() * 0.5);
       m.errPitch = gauss(ctx.rnd) * e * 0.5;
       m.burst = 0;
@@ -147,7 +157,7 @@ function pickGoal(ctx: BotCtx, p: Player, m: BotMind, now: number) {
 
 /** one server tick for an alive bot in the 'play' phase */
 export function botThink(ctx: BotCtx, p: Player, m: BotMind, now: number, dt: number) {
-  if (now >= m.nextScan) { m.nextScan = now + 140 + ctx.rnd() * 80; perceive(ctx, p, m, now); }
+  if (now >= m.nextScan) { m.nextScan = now + (140 + ctx.rnd() * 80) * m.scanK; perceive(ctx, p, m, now); }
   const tgt = m.target ? ctx.players.get(m.target) : undefined;
   if (m.target && (!tgt || !tgt.alive || !tgt.inMatch)) { m.target = 0; m.hasGoal = false; }
   const slot = p.sl[p.cur]; const w = WEAPONS[slot?.w ?? 0];
@@ -157,7 +167,7 @@ export function botThink(ctx: BotCtx, p: Player, m: BotMind, now: number, dt: nu
   if (tgt && m.target) {
     // ---- combat: track the target, strafe, keep a range that suits the weapon
     const dx = tgt.x - p.x, dz = tgt.z - p.z, dist = Math.hypot(dx, dz);
-    const ty = tgt.y + (tgt.stance ? 0.95 : 1.25) - eyeY(p);
+    const ty = tgt.y + (tgt.stance ? (m.aimHead ? 1.12 : 0.95) : (m.aimHead ? 1.63 : 1.25)) - eyeY(p);
     wantYaw = Math.atan2(-dx, -dz); wantPitch = Math.atan2(ty, dist);
     if (now >= m.strafeUntil) { m.strafe = ctx.rnd() < 0.5 ? -1 : 1; m.strafeUntil = now + 450 + ctx.rnd() * 900; if (ctx.rnd() < (w.id === 'sniper' ? 0.5 : 0.15)) m.crouchUntil = now + 700 + ctx.rnd() * 900; }
     const fx = dx / Math.max(dist, 0.01), fz = dz / Math.max(dist, 0.01);
@@ -170,7 +180,7 @@ export function botThink(ctx: BotCtx, p: Player, m: BotMind, now: number, dt: nu
     // aim error settles while tracking; a small tremor always stays
     const settle = Math.exp(-dt / (0.42 - m.skill * 0.2));
     m.errYaw *= settle; m.errPitch *= settle;
-    const tremor = 0.006 + 0.018 * (1 - m.skill);
+    const tremor = (0.006 + 0.018 * (1 - m.skill)) * m.errK;
     m.errYaw += gauss(ctx.rnd) * tremor * 0.35; m.errPitch += gauss(ctx.rnd) * tremor * 0.2;
     wantYaw += m.errYaw; wantPitch += m.errPitch;
     if (!p.reloadUntil && slot && slot.m === 0) ctx.botReload(p, now);
@@ -240,7 +250,7 @@ export function botThink(ctx: BotCtx, p: Player, m: BotMind, now: number, dt: nu
   const offYaw = Math.abs(wrap(Math.atan2(-dx, -dz) - p.yaw)), tol = Math.atan2(0.55, dist) + 0.03;
   if (offYaw > tol * 2.2) return;
   const moving2 = Math.hypot(vx, vz) > 0.5;
-  const base = w.ads + 0.006 + 0.016 * (1 - m.skill) + (moving2 ? w.move * 0.35 : 0);
+  const base = w.ads + (0.006 + 0.016 * (1 - m.skill)) * m.errK + (moving2 ? w.move * 0.35 : 0);
   const dirs: number[] = [];
   for (let k = 0; k < w.pellets; k++) {
     const s = w.pellets > 1 ? w.hip * 0.55 : base;

@@ -1,7 +1,7 @@
 // Team deathmatch rules: deterministic tests against the authoritative Game with an injected clock (no network).
 // Run: npx tsx tests/tdm.test.ts
 import { Game } from '../server/src/game';
-import { TDM, CLASSES, F_ALIVE, F_DC, F_PROT, reserveFor, type Inv } from '../shared/tdm';
+import { TDM, CLASSES, BOT_LEVELS, F_ALIVE, F_DC, F_PROT, reserveFor, type Inv } from '../shared/tdm';
 import { WEAPONS } from '../shared/weapons';
 import * as C from '../shared/constants';
 
@@ -437,6 +437,66 @@ function duel(g: Game, a: P, b: P) {
   ok(g.bots().length === 0 && g.connected().length === 12 && [0, 1].every((t) => g.inMatch().filter((p) => p.team === t).length === 6), 'eleven people joining replace all eleven bots: 6 v 6 people');
   const x = new P(g, 'X'); adv(g, 50);
   ok(x.last('reject')?.reason === 'full', 'a 13th person is turned away (full)');
+}
+
+// ------------------------------------------------------------------ bot difficulty levels
+{
+  const g = mk({ bots: true });
+  const a = new P(g, 'A'), b = new P(g, 'B');
+  adv(g, 50);
+  ok(a.last('lobby').bl === 1 && g.botLevel === 1, 'bot level: normal by default (shown in the lobby)');
+  b.send({ t: 'blvl', l: 3 }); adv(g, 50);
+  ok(g.botLevel === 1, 'only the host can change the bot level');
+  for (const bad of [7, -1, 'x', 1.5]) a.send({ t: 'blvl', l: bad }); adv(g, 50);
+  ok(g.botLevel === 1, 'invalid levels are ignored');
+  a.send({ t: 'blvl', l: 3 }); adv(g, 50);
+  ok(g.botLevel === 3 && a.last('lobby').bl === 3 && b.last('lobby').bl === 3, 'the host sets the level (expert): every player sees it');
+  a.send({ t: 'go' }); adv(g, (TDM.PRIVATE_SECONDS + TDM.START_SECONDS) * 1000 + 300);
+  const L = BOT_LEVELS[3];
+  ok(g.bots().length === 10 && g.bots().every((p) => p.bot!.level === 3 && p.bot!.skill >= L.skill[0] && p.bot!.skill <= L.skill[1]), 'every bot in the match plays at the chosen level');
+  a.send({ t: 'blvl', l: 0 }); adv(g, 50);
+  ok(g.botLevel === 3, 'the level cannot change during a match');
+}
+{
+  const g = mk({ pub: true, bots: true });
+  const a = new P(g, 'A'); adv(g, 50);
+  a.send({ t: 'blvl', l: 3 }); adv(g, 50);
+  ok(g.botLevel === 1 && a.last('lobby').bl === 1, 'public rooms keep normal bots');
+}
+{
+  // one bot against a player standing still 20 m away in the open: higher levels kill sooner
+  const D = 20;
+  const ttkFor = (lvl: number) => {
+    const out: number[] = [];
+    for (const seed of [21, 22]) {
+      const g = mk({ bots: true, seed }); const a = new P(g, 'A');
+      a.send({ t: 'blvl', l: lvl }); a.send({ t: 'go' }); adv(g, (TDM.PRIVATE_SECONDS + TDM.START_SECONDS) * 1000 + 300);
+      const h = g.players.get(a.id)!, bot = g.bots().find((q) => q.team !== h.team)!;
+      for (const q of g.bots()) if (q !== bot) g.players.delete(q.id);
+      const w = g.world, lim = w.half - 4; let spot: number[] | null = null;
+      for (let x = -lim; x <= lim - D && !spot; x += 1.5) for (let z = -lim; z <= lim && !spot; z += 1.5) {
+        const y0 = w.groundBelow(x, 30, z), y1 = w.groundBelow(x + D, 30, z);
+        if (Math.abs(y0 - y1) > 0.02 || w.collidesAt(x, y0 + 0.05, z) || w.collidesAt(x + D, y1 + 0.05, z)) continue;
+        if ([0.3, 1.0, 1.7].every((hh) => w.raycast(x, y0 + hh, z, 1, 0, 0, D + 0.5) >= D + 0.5)) spot = [x, y0, z];
+      }
+      const [x, y, z] = spot!;
+      for (let trial = 0; trial < 6; trial++) {
+        Object.assign(h, { alive: true, hp: C.MAX_HP, protUntil: 0, x, y, z, stance: 0, respawnAt: 0 });
+        Object.assign(bot, { alive: true, hp: C.MAX_HP, protUntil: 0, x: x + D, y, z, pitch: 0, yaw: Math.PI / 2 + (trial % 3 - 1) * 0.25 });
+        const m = bot.bot!; Object.assign(m.body, { x: x + D, y, z }); m.target = 0; m.nextScan = 0; m.path = []; m.hasGoal = false;
+        const t0 = T, d0 = h.deaths;
+        while (T - t0 < 15000 && h.deaths === d0) {
+          adv(g, 50); Object.assign(h, { x, y, z });
+          if (Math.hypot(bot.x - x - D, bot.z - z) > 4) { bot.x = x + D; bot.z = z; m.body.x = bot.x; m.body.z = bot.z; }
+        }
+        out.push((T - t0) / 1000);
+      }
+    }
+    out.sort((p, q) => p - q); return out[Math.floor(out.length / 2)];
+  };
+  const t = [0, 1, 2, 3].map(ttkFor);
+  console.log(`  info: median time for one bot to kill a player standing 20 m away: easy ${t[0].toFixed(2)} s, normal ${t[1].toFixed(2)} s, hard ${t[2].toFixed(2)} s, expert ${t[3].toFixed(2)} s`);
+  ok(t[0] > t[1] && t[1] > t[3] && t[2] > t[3] && t[0] >= t[3] * 1.8, 'higher bot levels kill sooner (easy is clearly slower than expert)');
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);

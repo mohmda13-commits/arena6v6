@@ -56,6 +56,17 @@ export const CLASSES = [
   { id: 'breacher', ar: 'مداهمة', en: 'Breacher', w: 3, descAr: 'خرطوش للقتال القريب', descEn: 'Shotgun for close quarters' },
 ];
 /** reserve rounds carried for a weapon at spawn */
+/** Bot difficulty levels (0 easy, 1 normal, 2 hard, 3 expert). Skill drives reaction, aim, tracking, turn and run speed;
+ *  the multipliers widen the gap between levels: react = reaction time, err = aim error/spread, hear = hearing range,
+ *  scan = time between looks around (lower notices you sooner), head = chance to go for the head on a new target. */
+export const BOT_LEVELS = [
+  { id: 'easy', skill: [0.0, 0.2], react: 2.0, err: 2.1, hear: 0.6, scan: 1.6, head: 0 },
+  { id: 'normal', skill: [0.35, 0.6], react: 1, err: 1, hear: 1, scan: 1, head: 0.1 },
+  { id: 'hard', skill: [0.6, 0.82], react: 0.78, err: 0.72, hear: 1.25, scan: 0.8, head: 0.3 },
+  { id: 'expert', skill: [0.85, 1.0], react: 0.55, err: 0.5, hear: 1.5, scan: 0.6, head: 0.65 },
+] as const;
+export const BOT_LEVEL_DEFAULT = 1;
+
 export const reserveFor = (w: number) => Math.max(20, WEAPONS[w].mag * 4);
 
 /** player inventory as sent to its owner: slots [weapon idx, rounds in mag, reserve rounds], current slot */
