@@ -24,57 +24,63 @@ const GRAIN: Partial<Record<number, number>> = { [PAL.wood]: 1, [PAL.woodDark]: 
 // [base colour, (unused legacy colour), roughness, metalness, emissive?] — outfit colours override some slots
 type Entry = [number, number, number, number, number?];
 const ENTRIES: Entry[] = [
-  [0x3a3f46, 0x3a3f46, 0.42, 0.65], // gunmetal
-  [0x5b6067, 0x5b6067, 0.28, 0.9], // steel
-  [0x232528, 0x232528, 0.7, 0.0], // poly
-  [0x3d4248, 0x3d4248, 0.66, 0.0], // polyGray
+  [0x6c7196, 0x6c7196, 0.34, 0.4], // gunmetal (darker lavender steel: collars, rings, mounts)
+  [0xc3c6e0, 0xc3c6e0, 0.24, 0.4], // steel (bright highlight steel: triggers, handles, bolts)
+  [0x2e3036, 0x2e3036, 0.55, 0.0], // poly (charcoal grips)
+  [0x44474f, 0x44474f, 0.55, 0.0], // polyGray
   [0x9f8762, 0x9f8762, 0.74, 0.0], // tan
   [0x6c5a40, 0x6c5a40, 0.78, 0.0], // tanDark
-  [0x121314, 0x121314, 0.92, 0.0], // rubber
-  [0xc09245, 0xc09245, 0.3, 1.0], // brass
+  [0x25272c, 0x25272c, 0.8, 0.0], // rubber (charcoal pads)
+  [0xe8b04e, 0xe8b04e, 0.28, 0.6], // brass
   [0xa3261d, 0xa3261d, 0.5, 0.0], // shotgun hull
-  [0x152a36, 0x152a36, 0.08, 0.4], // dark lens (opaque, 3rd person)
+  [0x1f3d6e, 0x1f3d6e, 0.08, 0.3], // dark blue lens (opaque, 3rd person)
   [0xff2a14, 0xff2a14, 0.4, 0.0, 0xff2a14], // red dot
   [0x7dff5a, 0x7dff5a, 0.4, 0.0, 0x6dff4a], // tritium / fibre optic
-  [0x2f86ff, 0xff4a30, 0.42, 0.15], // team accent
-  [0x8fdcff, 0xffb070, 0.3, 0.0, 1], // team glow (emissive = colour)
-  [0x2b2723, 0x2b2723, 0.86, 0.0], // glove fabric
-  [0x463b30, 0x463b30, 0.6, 0.0], // glove leather / knuckle pad
-  [0x34425a, 0x5e3a32, 0.95, 0.0], // sleeve (team tinted)
-  [0x283246, 0x472b25, 0.95, 0.0], // sleeve dark
-  [0xb98565, 0xb98565, 0.7, 0.0], // skin
-  [0x2b3546, 0x45302a, 0.92, 0.0], // pants
-  [0x2d4f80, 0x8a3527, 0.85, 0.0], // vest
-  [0x4a4d45, 0x4d4840, 0.92, 0.0], // webbing / pouches
-  [0x3b66a8, 0xb0402f, 0.55, 0.05], // helmet
-  [0x2a2420, 0x2a2420, 0.8, 0.0], // boots
-  [0x1f2125, 0x1f2125, 0.55, 0.0], // knee pads
-  [0x3d4038, 0x3f3a33, 0.9, 0.0], // backpack
-  [0x18191b, 0x18191b, 0.85, 0.0], // straps
-  [0x777d85, 0x777d85, 0.35, 0.9], // worn steel
-  [0x232528, 0x232528, 0.92, 0.0], // face mask
-  [0x454b53, 0x454b53, 0.4, 0.6], // anodized (second metal shade)
-  [0x4b5038, 0x4b5038, 0.85, 0.0], // olive
-  [0xd8d8d0, 0xd8d8d0, 0.6, 0.0], // white marking
-  [0xa4531f, 0xa4531f, 0.58, 0.0], // wood: warm orange-brown furniture
-  [0x6a3315, 0x6a3315, 0.6, 0.0], // dark wood
-  [0x7a4424, 0x7a4424, 0.55, 0.0], // walnut (sniper stock)
-  [0x23272e, 0x23272e, 0.36, 0.85], // blued steel
-  [0x34373c, 0x34373c, 0.5, 0.72], // stamped / parkerised steel
-  [0x0b0b0c, 0x0b0b0c, 0.9, 0.0], // bore / ports / slots (near black)
-  [0x2a1a14, 0x2a1a14, 0.45, 0.0], // bakelite (grips)
+  [0x4fd8ff, 0x4fd8ff, 0.4, 0.05], // team accent (bright trims)
+  [0x8fe8ff, 0x8fe8ff, 0.3, 0.0, 1], // team glow (emissive = colour)
+  [0x2c2f36, 0x2c2f36, 0.72, 0.0], // glove (charcoal)
+  [0x474c56, 0x474c56, 0.58, 0.0], // glove knuckle pad / cuff (light charcoal)
+  [0x3f5fd8, 0x3f5fd8, 0.8, 0.0], // sleeve (team colour, bright)
+  [0x2c44a8, 0x2c44a8, 0.8, 0.0], // sleeve dark (team cuff / bracer)
+  [0xe0a27c, 0xe0a27c, 0.62, 0.0], // skin
+  [0x27306a, 0x27306a, 0.84, 0.0], // trousers (dark team shade)
+  [0x3f5fd8, 0x3f5fd8, 0.48, 0.04], // armour (team colour)
+  [0x30333a, 0x30333a, 0.8, 0.0], // undersuit / pouches (charcoal)
+  [0x4a6ce6, 0x4a6ce6, 0.4, 0.05], // helmet + pauldrons (team colour, lighter)
+  [0x2b2e34, 0x2b2e34, 0.7, 0.0], // boots (charcoal)
+  [0xd4d8e0, 0xd4d8e0, 0.6, 0.0], // pads / collar (light neutral)
+  [0xcfd5e2, 0xcfd5e2, 0.62, 0.0], // back pack (light neutral)
+  [0x1f2126, 0x1f2126, 0.75, 0.0], // straps / belt (dark charcoal)
+  [0xa6aacb, 0xa6aacb, 0.3, 0.4], // worn steel
+  [0x172033, 0x172033, 0.14, 0.0], // visor (glossy dark glass)
+  [0x5d6185, 0x5d6185, 0.36, 0.38], // anodized (second metal shade)
+  [0x8a909c, 0x8a909c, 0.7, 0.0], // olive (now a mid neutral grey)
+  [0xeef0f3, 0xeef0f3, 0.55, 0.0], // white (light neutral trims, soles)
+  [0xc56a2c, 0xc56a2c, 0.42, 0.0], // wood: saturated orange furniture (painted grain in the shader)
+  [0x9a4c1c, 0x9a4c1c, 0.46, 0.0], // dark wood
+  [0xbf6228, 0xbf6228, 0.42, 0.0], // walnut slot: deeper orange (sniper stock)
+  [0x8e93b5, 0x8e93b5, 0.3, 0.35], // blued slot: main light lavender steel
+  [0x9ea3c4, 0x9ea3c4, 0.34, 0.32], // stamped slot: lighter steel panels / covers
+  [0x15161c, 0x15161c, 0.8, 0.0], // bore / ports / slots (near black)
+  [0x34363d, 0x34363d, 0.5, 0.0], // bakelite slot: charcoal pistol grips
 ];
 
-/** Player outfits (team colours are picked by relation). Per outfit: palette slot -> colour. Muted, readable, never neon. */
+/**
+ * Player outfits (team colours are picked by relation: 4 = ally blue, 3 = enemy red). Per outfit: palette slot -> colour.
+ * Stylized: one bright, saturated team colour on the armour, helmet and sleeves, a dark shade of it on the trousers, a
+ * light neutral pack, and an accent / glow that stays readable against the team colour.
+ */
+const fit = (team: number, light: number, dark: number, pants: number, accent: number, glow: number, pack = 0xd2d6de): Partial<Record<number, number>> =>
+  ({ [PAL.vest]: team, [PAL.sleeve]: team, [PAL.helmet]: light, [PAL.sleeveDark]: dark, [PAL.pants]: pants, [PAL.accent]: accent, [PAL.glow]: glow, [PAL.pack]: pack });
 const OUTFIT: Partial<Record<number, number>>[] = [
-  { [PAL.accent]: 0xd08a2a, [PAL.glow]: 0xffb070, [PAL.sleeve]: 0x6e6450, [PAL.sleeveDark]: 0x5a523f, [PAL.pants]: 0x5a5040, [PAL.vest]: 0x8a7552, [PAL.helmet]: 0x9c8a64, [PAL.pack]: 0x6a5e46 }, // desert
-  { [PAL.accent]: 0x5fb0ff, [PAL.glow]: 0x8fdcff, [PAL.sleeve]: 0x3d4249, [PAL.sleeveDark]: 0x30353b, [PAL.pants]: 0x30343a, [PAL.vest]: 0x4a4f57, [PAL.helmet]: 0x5a6068, [PAL.pack]: 0x3a3e44 }, // urban
-  { [PAL.accent]: 0x9fd04a, [PAL.glow]: 0xc8ff8a, [PAL.sleeve]: 0x3a4632, [PAL.sleeveDark]: 0x2e3828, [PAL.pants]: 0x2f3a2a, [PAL.vest]: 0x3f5236, [PAL.helmet]: 0x4b5e3c, [PAL.pack]: 0x3d4635 }, // forest
-  { [PAL.accent]: 0xff5a3a, [PAL.glow]: 0xffb08a, [PAL.sleeve]: 0x4e2c28, [PAL.sleeveDark]: 0x3e2420, [PAL.pants]: 0x3a2622, [PAL.vest]: 0x7a2e26, [PAL.helmet]: 0x8a3a2e, [PAL.pack]: 0x4a3430 }, // crimson
-  { [PAL.accent]: 0x3c9dff, [PAL.glow]: 0x8fd0ff, [PAL.sleeve]: 0x2c3a52, [PAL.sleeveDark]: 0x232f44, [PAL.pants]: 0x232c3c, [PAL.vest]: 0x2d4a78, [PAL.helmet]: 0x3b5f9a, [PAL.pack]: 0x2e3848 }, // navy
-  { [PAL.accent]: 0xb25cff, [PAL.glow]: 0xd0a0ff, [PAL.sleeve]: 0x222428, [PAL.sleeveDark]: 0x1b1d20, [PAL.pants]: 0x1c1e21, [PAL.vest]: 0x26282c, [PAL.helmet]: 0x2e3136, [PAL.pack]: 0x26282b }, // black ops
-  { [PAL.accent]: 0x2fbfa0, [PAL.glow]: 0x8ff0dc, [PAL.sleeve]: 0x8f8672, [PAL.sleeveDark]: 0x77705f, [PAL.pants]: 0x6e6656, [PAL.vest]: 0xb8ad94, [PAL.helmet]: 0xcfc6b0, [PAL.pack]: 0x8a8270 }, // sand white
-  { [PAL.accent]: 0xffd04a, [PAL.glow]: 0xffe7a0, [PAL.sleeve]: 0x5e4630, [PAL.sleeveDark]: 0x4c3826, [PAL.pants]: 0x48382a, [PAL.vest]: 0x8a5a2a, [PAL.helmet]: 0x9a6a36, [PAL.pack]: 0x5a4632 }, // rust
+  fit(0xe6842c, 0xf0963c, 0xb5611c, 0x5a3a24, 0xffd84a, 0xffe39a, 0xdcd5ca), // 0 orange
+  fit(0x1fa6b4, 0x2cb8c6, 0x167a86, 0x1f4a52, 0x9cf7ff, 0xb8fbff, 0xcfd9dc), // 1 teal
+  fit(0x48ad4c, 0x58bf5c, 0x34823a, 0x284a2c, 0xd6ff5a, 0xe6ff9a, 0xd2dacd), // 2 green
+  fit(0xd8453f, 0xe4564e, 0xa8302c, 0x5e2424, 0xffb43a, 0xffcf7a, 0xddd5d1), // 3 red (enemies)
+  fit(0x3f5fd8, 0x4a6ce6, 0x2c44a8, 0x27306a, 0x4fd8ff, 0x8fe8ff, 0xcfd5e2), // 4 blue (allies)
+  fit(0x8a4fd8, 0x9a60e6, 0x6538a8, 0x38245e, 0xff7ad8, 0xffb0ec, 0xd7d1e1), // 5 purple
+  fit(0xdfe4ea, 0xeef1f4, 0xa9b2be, 0x4a5462, 0x2fd0b0, 0x8ff7e0, 0x8a94a2), // 6 arctic white
+  fit(0xe8b828, 0xf2c63a, 0xb88a18, 0x4c3e22, 0xff6a3a, 0xffb08a, 0xd9d4c8), // 7 yellow
 ];
 export const OUTFIT_COUNT = OUTFIT.length;
 
@@ -156,8 +162,9 @@ export function paletteMaterial(outfit: number, opts: { cloth?: boolean; normalS
   return m;
 }
 
-// Procedural wood grain (fragment only, no extra texture): growth rings along the piece, warped by value noise,
-// plus fine pores; both fade out with fwidth() before they would alias (distant third-person guns).
+// Procedural wood grain (fragment only, no extra texture), stylized "painted" look: a few long, bold dark streaks
+// along the piece that swell and pinch (flame figure), warped by value noise; they fade out with fwidth() before
+// they would alias (distant third-person guns).
 const GRAIN_GLSL = /* glsl */ `
 float wgH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float wgN(vec2 p) {
@@ -165,23 +172,24 @@ float wgN(vec2 p) {
   return mix(mix(wgH(i), wgH(i + vec2(1.0, 0.0)), f.x), mix(wgH(i + vec2(0.0, 1.0)), wgH(i + vec2(1.0, 1.0)), f.x), f.y);
 }`;
 const GRAIN_APPLY = /* glsl */ `
-float wgNS = 1.0; // detail normal strength (wood is smooth, sanded)
+float wgNS = 1.0; // detail normal strength (painted wood is smooth)
 #if defined( USE_MAP ) && defined( USE_ROUGHNESSMAP ) && defined( USE_NORMALMAP )
 {
   float wk = texture2D( roughnessMap, vRoughnessMapUv ).r;
   if ( wk > 0.01 ) {
     float L = vMapUv.y, A = vNormalMapUv.x; // L: across the growth layers, A: along the piece (both 14 units / m)
-    float n1 = wgN( vec2( A * 0.3, L * 0.16 ) ), n2 = wgN( vec2( A * 1.2, L * 0.8 + 3.0 ) );
-    float s = L * 11.0 + n1 * 9.0 + n2 * 1.6; // big slow warp -> arched "cathedral" figure on flat faces
-    float t = fract( s );
-    float band = smoothstep( 0.55, 0.85, t ) * ( 1.0 - smoothstep( 0.88, 1.0, t ) ); // late-wood line per ring
-    float aa = 1.0 - smoothstep( 0.25, 0.6, fwidth( s ) );
-    float pores = wgN( vec2( A * 2.5, L * 60.0 ) );
-    float paa = 1.0 - smoothstep( 0.25, 0.7, fwidth( L * 60.0 ) );
-    float broad = wgN( vec2( A * 0.2, L * 0.3 + 7.0 ) );
-    float g = ( 0.86 + 0.24 * broad ) * ( 1.0 - ( 0.18 + 0.16 * n2 ) * band * aa ) * ( 1.0 - 0.1 * pores * paa );
-    diffuseColor.rgb *= mix( 1.0, g, wk );
-    wgNS = 1.0 - 0.8 * wk;
+    float n1 = wgN( vec2( A * 0.35, L * 0.5 ) ), n2 = wgN( vec2( A * 1.1, L * 1.4 + 3.0 ) );
+    float s = L * 2.4 + n1 * 2.2 + n2 * 0.5; // ~3 cm per streak, gently waving along the piece
+    float id = floor( s ), t = fract( s );
+    float wv = wgN( vec2( A * 1.3 + id * 7.31, id * 3.17 ) );
+    float hw = 0.02 + 0.36 * wv * wv; // streak half width: swells and pinches out along the piece
+    float fw = fwidth( s ), e = clamp( fw * 0.75, 0.02, 0.5 );
+    float streak = ( 1.0 - smoothstep( hw - e, hw + e, abs( t - 0.5 ) ) ) * ( 1.0 - smoothstep( 0.3, 0.7, fw ) );
+    float broad = wgN( vec2( A * 0.25, L * 0.6 + 7.0 ) );
+    vec3 wc = diffuseColor.rgb * ( 0.9 + 0.2 * broad );
+    wc = mix( wc, diffuseColor.rgb * vec3( 0.46, 0.38, 0.26 ), streak * ( 0.8 + 0.2 * n2 ) ); // dark streak ~ #8a4418 on #c56a2c
+    diffuseColor.rgb = mix( diffuseColor.rgb, wc, wk );
+    wgNS = 1.0 - 0.9 * wk;
   }
 }
 #endif`;
