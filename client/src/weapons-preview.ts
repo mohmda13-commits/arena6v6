@@ -3,7 +3,8 @@
 //   reload=0..1 (reload progress snapshot), fire=sec (time after a shot), switch=1 (mid-swap snapshot at 0.25), anim=1 (keep animating),
 //   xh=0 hides the centre crosshair. Live controls: click = fire, R = reload, 1-4 = weapon, right mouse = ADS.
 // Other modes: chars=1 (4 soldiers in different stances/teams, &dead=1 adds a dying one, &w= weapon), showcase=1 (createWeaponModel x4;
-//   &only=i shows one weapon close up, &yaw= &pitch= rotate it, &cam=x,y,z &at=x,y,z place the camera).
+//   &only=i shows one weapon close up, &yaw= &pitch= rotate it, &cam=x,y,z &at=x,y,z place the camera),
+//   sil=1 (white right-side silhouettes of every weapon, fitted like the HUD icons, in window.__sil: used to trace ui/weapon-icons.ts).
 // Sets window.__ready = true once the first frame is rendered; window.__vm exposes the Viewmodel.
 import * as THREE from 'three';
 import { Viewmodel, createWeaponModel, type VMState } from './weapon';
@@ -52,7 +53,7 @@ addEventListener('resize', resize);
 const NW = WEAPONS.length, W = Math.max(0, Math.min(NW - 1, num('w', 0) | 0)), team = num('team', 0) | 0;
 let vm: Viewmodel | null = null;
 const chars: Character[] = [];
-let mode: 'vm' | 'chars' | 'showcase' = q.has('showcase') ? 'showcase' : q.has('chars') ? 'chars' : 'vm';
+let mode: 'vm' | 'chars' | 'showcase' = q.has('showcase') || q.has('sil') ? 'showcase' : q.has('chars') ? 'chars' : 'vm';
 const DT = 1 / 60;
 const look = (q.get('look') ?? '0,0').split(',').map(Number);
 const st: VMState = { move: num('move', num('run', 0) > 0 ? 1 : 0), run: num('run', 0), ads: num('ads', 0), air: q.get('air') === '1', lookX: look[0] || 0, lookY: look[1] || 0, visible: true, crouch: num('crouch', 0), slide: num('slide', 0), land: num('land', 0) };
@@ -151,6 +152,24 @@ function frame() {
   info.textContent = mode === 'vm' ? `viewmodel ${WEAPONS[W].name} | vm draw calls ${vmCalls} | world ${worldCalls}`
     : mode === 'chars' ? `characters ${chars.length} | draw calls per character ${perChar} (incl. shadow + tag) | scene ${worldCalls}` : `showcase | draw calls ${worldCalls}`;
   if (++frames === 3) (window as any).__ready = true;
+}
+if (q.has('sil')) { // muzzle to the right, 112 x 34 inside the 120 x 40 icon viewBox, 10 px per unit
+  const PX = 10, VW = 120, VH = 40, w = VW * PX, h = VH * PX, buf = new Uint8Array(w * h * 4);
+  const rt = new THREE.WebGLRenderTarget(w, h, { samples: 4 }), sc = new THREE.Scene(), out: Record<string, { w: number; h: number; a: string }> = {};
+  sc.overrideMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  for (let i = 0; i < NW; i++) {
+    const m = createWeaponModel(i, 0); sc.add(m); m.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(m), sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
+    const k = Math.min(112 / sz.z, 34 / sz.y), hw = VW / 2 / k, hh = VH / 2 / k;
+    const cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, 0.01, 10); cam.position.set(c.x + 3, c.y, c.z); cam.lookAt(c);
+    renderer.setRenderTarget(rt); renderer.clear(); renderer.render(sc, cam); renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
+    let bin = '';
+    for (let y = h - 1; y >= 0; y--) for (let x = 0; x < w; x++) bin += String.fromCharCode(buf[(y * w + x) * 4]); // top row first
+    out[WEAPONS[i].id] = { w, h, a: btoa(bin) };
+    sc.remove(m);
+  }
+  renderer.setRenderTarget(null); rt.dispose();
+  (window as any).__sil = out;
 }
 (window as any).__vm = vm; (window as any).__chars = chars; (window as any).__renderer = renderer;
 frame();

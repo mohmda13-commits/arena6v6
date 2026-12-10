@@ -44,10 +44,10 @@ interface Feel {
 }
 const RIFLE_SPRINT: Feel['sprint'] = [-0.025, -0.028, 0.025, -0.3, 0.42, 0.55];
 const FEEL: Feel[] = [
-  { hip: [0.074, -0.044, -0.255], hipRot: [0.0, 0.06, -0.02], ads: 0.12, scale: 0.5, weight: 1, rec: [0.03, 0.055, 0.014, 0.035], k: 330, flash: 0.26, sprint: RIFLE_SPRINT },
-  { hip: [0.076, -0.052, -0.225], hipRot: [0.0, 0.06, -0.02], ads: 0.085, scale: 0.5, weight: 0.8, rec: [0.017, 0.03, 0.012, 0.025], k: 470, flash: 0.16, sprint: RIFLE_SPRINT },
-  { hip: [0.08, -0.046, -0.24], hipRot: [0.0, 0.06, -0.02], ads: 0.14, scale: 0.5, weight: 1.55, rec: [0.075, 0.17, 0.02, 0.07], k: 150, flash: 0.5, sprint: RIFLE_SPRINT },
-  { hip: [0.08, -0.052, -0.24], hipRot: [0.0, 0.06, -0.02], ads: 0.1, scale: 0.5, weight: 1.3, rec: [0.07, 0.15, 0.022, 0.08], k: 170, flash: 0.46, sprint: RIFLE_SPRINT },
+  { hip: [0.08, -0.05, -0.235], hipRot: [0.02, 0.18, -0.04], ads: 0.12, scale: 0.5, weight: 1, rec: [0.03, 0.055, 0.014, 0.035], k: 330, flash: 0.26, sprint: RIFLE_SPRINT },
+  { hip: [0.082, -0.058, -0.21], hipRot: [0.02, 0.18, -0.04], ads: 0.085, scale: 0.5, weight: 0.8, rec: [0.017, 0.03, 0.012, 0.025], k: 470, flash: 0.16, sprint: RIFLE_SPRINT },
+  { hip: [0.086, -0.052, -0.225], hipRot: [0.02, 0.18, -0.04], ads: 0.14, scale: 0.5, weight: 1.55, rec: [0.075, 0.17, 0.02, 0.07], k: 150, flash: 0.5, sprint: RIFLE_SPRINT },
+  { hip: [0.086, -0.058, -0.222], hipRot: [0.02, 0.18, -0.04], ads: 0.1, scale: 0.5, weight: 1.3, rec: [0.07, 0.15, 0.022, 0.08], k: 170, flash: 0.46, sprint: RIFLE_SPRINT },
 ];
 
 type Key = number[]; // [k, px, py, pz, rx, ry, rz]
@@ -106,7 +106,7 @@ export class Viewmodel {
   private shI = 0;
 
   constructor(team: number) {
-    this.mat = paletteMaterial(team, { normalScale: 0.25, envIntensity: 0.85 });
+    this.mat = paletteMaterial(team, { normalScale: 0.08, envIntensity: 0.85 });
     this.glassMat = new THREE.MeshStandardMaterial({ color: 0x9fd8ff, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.18, depthWrite: false, envMapIntensity: 1.4 });
     this.scene.environment = studioEnv();
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowSprite('#ffb340'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
