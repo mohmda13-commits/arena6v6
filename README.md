@@ -1,4 +1,4 @@
-# ARENA 6v6 (v5.1)
+# ARENA 6v6 (v5.2)
 
 Online team deathmatch in the browser: **6 vs 6**, real players online with **bots filling the free slots** (a bot
 leaves when a person joins its team), one map (**Old Souq**), respawns, first team to **50 kills** or the higher score
