@@ -1,8 +1,9 @@
 // Dev-only weapon/character preview: /weapons.html?w=0&ads=1 ...
-// Viewmodel params: w (0..4), team, ads, run, move, crouch, slide, land, air=1, look=x,y (rad/frame), t (settle seconds),
+// Viewmodel params: w (0..3), team, ads, run, move, crouch, slide, land, air=1, look=x,y (rad/frame), t (settle seconds),
 //   reload=0..1 (reload progress snapshot), fire=sec (time after a shot), switch=1 (mid-swap snapshot at 0.25), anim=1 (keep animating),
-//   xh=0 hides the centre crosshair. Live controls: click = fire, R = reload, 1-5 = weapon, right mouse = ADS.
-// Other modes: chars=1 (4 soldiers in different stances/teams, &dead=1 adds a dying one, &w= weapon), showcase=1 (createWeaponModel x5).
+//   xh=0 hides the centre crosshair. Live controls: click = fire, R = reload, 1-4 = weapon, right mouse = ADS.
+// Other modes: chars=1 (4 soldiers in different stances/teams, &dead=1 adds a dying one, &w= weapon), showcase=1 (createWeaponModel x4;
+//   &only=i shows one weapon close up, &yaw= &pitch= rotate it, &cam=x,y,z &at=x,y,z place the camera).
 // Sets window.__ready = true once the first frame is rendered; window.__vm exposes the Viewmodel.
 import * as THREE from 'three';
 import { Viewmodel, createWeaponModel, type VMState } from './weapon';
@@ -48,7 +49,7 @@ camera.position.set(0, 1.62, 0);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); vm?.resize(innerWidth / innerHeight); }
 addEventListener('resize', resize);
 
-const W = Math.max(0, Math.min(4, num('w', 0) | 0)), team = num('team', 0) | 0;
+const NW = WEAPONS.length, W = Math.max(0, Math.min(NW - 1, num('w', 0) | 0)), team = num('team', 0) | 0;
 let vm: Viewmodel | null = null;
 const chars: Character[] = [];
 let mode: 'vm' | 'chars' | 'showcase' = q.has('showcase') ? 'showcase' : q.has('chars') ? 'chars' : 'vm';
@@ -73,7 +74,7 @@ if (mode === 'vm') {
   let snap = false;
   if (q.has('reload')) { const ms = WEAPONS[W].reloadMs; vm.reload(ms); for (let t = 0; t < (ms / 1000) * num('reload', 0.5); t += DT) vm.update(DT, st); snap = true; }
   if (q.has('fire')) { vm.fire(W); for (let t = DT; t < num('fire', 0.03); t += DT) vm.update(DT, st); vm.update(Math.min(DT, num('fire', 0.03)), st); snap = true; }
-  if (q.has('switch')) { vm.setWeapon(W === 4 ? 0 : 4, true); for (let t = 0; t < 0.38 * num('switch', 0.25); t += DT) vm.update(DT, st); snap = true; }
+  if (q.has('switch')) { vm.setWeapon((W + 1) % NW, true); for (let t = 0; t < 0.38 * num('switch', 0.25); t += DT) vm.update(DT, st); snap = true; }
   if (!snap && !q.has('anim')) live = false;
   st.lookX = st.lookY = 0;
   if (q.has('cam')) { // inspection camera inside the viewmodel scene: cam=x,y,z (looks at the gun)
@@ -84,7 +85,7 @@ if (mode === 'vm') {
   let cur = W;
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyR') vm!.reload(WEAPONS[cur].reloadMs);
-    const n = parseInt(e.key); if (n >= 1 && n <= 5) { cur = n - 1; vm!.setWeapon(cur, true); }
+    const n = parseInt(e.key); if (n >= 1 && n <= NW) { cur = n - 1; vm!.setWeapon(cur, true); }
     live = true;
   });
   addEventListener('contextmenu', (e) => e.preventDefault());
@@ -102,7 +103,7 @@ if (mode === 'vm') {
   if (q.has('back')) for (const s of specs) s.ry += Math.PI;
   specs.forEach((s, i) => {
     const c = new Character(s.team, ['Viper', 'Rook', 'Nomad', 'Ghost', 'Ash'][i]);
-    c.setWeapon(q.has('w') ? W : [0, 1, 2, 3, 4][i]);
+    c.setWeapon(q.has('w') ? W : i % NW);
     c.root.position.set(s.x, 0, s.alive ? 0 : -1.4); c.root.rotation.y = s.ry; scene.add(c.root); chars.push(c); charSpecs.push(s);
   });
   resize();
@@ -111,9 +112,17 @@ if (mode === 'vm') {
 } else {
   camera.position.set(0, 1.25, 2.6); camera.lookAt(0, 1.0, 0); camera.fov = 45; camera.updateProjectionMatrix();
   scene.environmentIntensity = 1;
-  for (let i = 0; i < 5; i++) {
-    const m = createWeaponModel(i, i % 2);
-    m.position.set(i < 3 ? (i - 1) * 1.15 : (i - 3.5) * 1.15, i < 3 ? 1.32 : 0.72, 0); m.rotation.y = -Math.PI / 2 + 0.35; m.rotation.x = 0.05;
+  const only = q.has('only') ? num('only', 0) | 0 : -1;
+  if (only >= 0) {
+    const v = (k: string, d: number[]) => { const p = (q.get(k) ?? '').split(',').map(Number); return d.map((x, i) => (q.has(k) && Number.isFinite(p[i]) ? p[i] : x)); };
+    const c = v('cam', [0, 1.12, 1.25]), a = v('at', [0, 1.0, 0]);
+    camera.position.set(c[0], c[1], c[2]); camera.lookAt(a[0], a[1], a[2]); camera.fov = num('fov', 45); camera.updateProjectionMatrix();
+  }
+  for (let i = 0; i < NW; i++) {
+    if (only >= 0 && i !== only) continue;
+    const m = createWeaponModel(i, num('team', i % 2));
+    m.position.set(((i % 2) - 0.5) * 1.2, i < 2 ? 1.32 : 0.72, 0); m.rotation.y = -Math.PI / 2 + 0.35; m.rotation.x = 0.05;
+    if (only >= 0) { m.position.set(0, 1.0, 0); m.rotation.y = num('yaw', -Math.PI / 2 + 0.25); m.rotation.x = num('pitch', 0.04); }
     m.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true; });
     scene.add(m);
   }

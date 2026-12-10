@@ -1,7 +1,8 @@
-// Procedural low-poly weapon designs (original), gloved hands, and the standalone showcase model.
+// Procedural weapon designs (original, stylized-realistic: wood furniture, blued/stamped steel), gloved hands,
+// and the standalone showcase model. Four designs, indexed like shared/weapons.ts: ar, smg, sniper, shotgun.
 // Design space: metres, x = right, y = up, barrel toward -Z; helpers take "f" = forward distance (z = -f).
 import * as THREE from 'three';
-import { Geo, PAL, side, sect, rrect, circle, cyl, vcyl, lathe, box, rbox, rail, limb, at, paletteMaterial, studioEnv } from './weapon-kit';
+import { Geo, PAL, side, sect, rrect, rsect, scaleSect, loft, circle, cyl, vcyl, lathe, box, rbox, limb, at, paletteMaterial, studioEnv } from './weapon-kit';
 
 const V = (x: number, y: number, f: number) => new THREE.Vector3(x, y, -f);
 
@@ -14,7 +15,7 @@ export interface HandPose {
   thumb: [number, number, number]; // yaw away from the palm side, pitch toward the palm, tip curl
   elbow: THREE.Vector3; // sleeve end (off screen)
 }
-export type MovKind = 'handle' | 'bolt' | 'pump' | 'slide';
+export type MovKind = 'handle' | 'bolt' | 'pump';
 export interface WeaponDesign {
   idx: number; id: string;
   body: Geo; glass: Geo; mag: Geo; mov: Geo; stk: Geo; // mag/mov/stk are already re-pivoted around their pivots
@@ -23,7 +24,7 @@ export interface WeaponDesign {
   sight: THREE.Vector3; muzzle: THREE.Vector3; eject: THREE.Vector3;
   magGrab: THREE.Vector3; handleGrab: THREE.Vector3; stock: THREE.Vector3;
   handR: HandPose; handL: HandPose;
-  shell: 0 | 1 | 2 | 3; // rifle, pistol, shotgun hull, magnum
+  shell: 0 | 1 | 2 | 3; // rifle, short (SMG), shotgun hull, magnum
 }
 
 function blank(idx: number, id: string, movKind: MovKind): WeaponDesign {
@@ -50,237 +51,251 @@ function underHand(q: THREE.Vector3, elbow: THREE.Vector3, tilt = 0.35, fwd = 0.
   return { side: -1, q, palm: new THREE.Vector3(tilt, 1, 0).normalize(), fingers: new THREE.Vector3(1, 0, -fwd).normalize(), curl: UNDER_CURL, thumb: [0.15, -0.05, 0.1], elbow };
 }
 
-// ------------------------------------------------------------------ VK-7 Rifle
+// ------------------------------------------------------------------ VK-7 Rifle (classic 7.62 pattern: wood furniture, stamped receiver)
 function ar(): WeaponDesign {
-  const d = blank(0, 'ar', 'handle'), B = d.body, sy = 0.074;
-  B.add(side([[-0.13, -0.012], [0.2, -0.012], [0.2, 0.034], [-0.12, 0.034], [-0.13, 0.026]], 0.046, 0.004), PAL.gunmetal);
-  B.add(box(0.002, 0.016, 0.07, 0.0232, 0.009, 0.045), PAL.poly); // ejection port
-  B.add(box(0.0016, 0.019, 0.074, 0.0236, 0.009, 0.045), PAL.anodized);
-  B.add(rbox(0.01, 0.014, 0.024, 0.003, 0.026, 0.017, -0.065), PAL.anodized); // forward assist
-  B.add(side([[-0.1, -0.012], [0.185, -0.012], [0.185, -0.026], [0.15, -0.044], [-0.005, -0.044], [-0.03, -0.04], [-0.1, -0.036]], 0.044, 0.004), PAL.anodized);
-  B.add(side([[0.055, -0.038], [0.142, -0.038], [0.144, -0.088], [0.058, -0.088]], 0.04, 0.004), PAL.anodized); // magwell
-  B.add(box(0.041, 0.006, 0.01, 0, -0.052, 0.04), PAL.steelWorn); // mag release
-  B.add(side([[-0.042, -0.042], [-0.002, -0.042], [-0.03, -0.135], [-0.07, -0.142], [-0.078, -0.13], [-0.058, -0.06]], 0.032, 0.007), PAL.poly); // grip
-  trigger(B, -0.006, -0.044, PAL.anodized);
-  B.add(rbox(0.006, 0.008, 0.016, 0.002, -0.024, -0.02, -0.01), PAL.steelWorn); // safety
-  // stock
-  d.stkPivot.copy(V(0, 0.004, -0.12));
-  d.stk.add(cyl(0.015, 0.2, -0.32, 0.004, 14), PAL.anodized);
-  d.stk.add(side([[-0.2, 0.03], [-0.345, 0.034], [-0.35, -0.075], [-0.335, -0.08], [-0.27, -0.035], [-0.2, -0.024]], 0.042, 0.006), PAL.poly);
-  d.stk.add(side([[-0.35, 0.036], [-0.366, 0.036], [-0.366, -0.083], [-0.35, -0.079]], 0.045, 0.004), PAL.rubber);
-  d.stk.add(box(0.0428, 0.005, 0.08, 0, 0.012, -0.275), PAL.accent);
-  // handguard + rail
-  B.add(sect(rrect(0.056, 0.058, 0.012, 0, 0.003), 0.31, 0.2, 0.004), PAL.gunmetal);
-  for (let i = 0; i < 4; i++) B.add(box(0.0575, 0.008, 0.032, 0, -0.004, 0.245 + i * 0.065), PAL.poly);
-  for (let i = 0; i < 3; i++) B.add(box(0.016, 0.0595, 0.03, 0, 0.003, 0.27 + i * 0.07), PAL.poly);
-  B.add(sect(rrect(0.0585, 0.0605, 0.012, 0, 0.003), 0.01, 0.495, 0.001), PAL.accent);
-  rail(B, 0.62, -0.12, 0.034);
-  B.add(side([[0.4, -0.025], [0.445, -0.025], [0.437, -0.048], [0.418, -0.048]], 0.022, 0.004), PAL.poly); // handstop
-  // barrel + compensator
-  B.add(cyl(0.0105, 0.17, 0.505, 0, 12), PAL.steel);
-  B.add(lathe([[0.006, 0.7], [0.006, 0.72], [0.013, 0.722], [0.017, 0.716], [0.017, 0.671], [0.0155, 0.665], [0.0105, 0.665]], 0, 14), PAL.gunmetal);
-  for (const f of [0.68, 0.693, 0.706]) { B.add(box(0.036, 0.006, 0.006, 0, 0, f), PAL.poly); B.add(box(0.006, 0.01, 0.006, 0, 0.014, f), PAL.poly); }
-  // folded backup sights
-  B.add(rbox(0.016, 0.008, 0.026, 0.002, 0, 0.046, 0.47), PAL.anodized); B.add(rbox(0.02, 0.008, 0.026, 0.002, 0, 0.046, -0.095), PAL.anodized);
-  // red-dot sight
-  B.add(rbox(0.028, 0.012, 0.052, 0.002, 0, 0.046, 0.03), PAL.gunmetal);
-  B.add(sect(rrect(0.044, 0.042, 0.011, 0, sy), 0.045, 0.008, 0.003, [rrect(0.034, 0.031, 0.007, 0, sy)]), PAL.gunmetal);
-  B.add(sect(rrect(0.046, 0.008, 0.003, 0, sy + 0.022), 0.02, 0.035, 0.002), PAL.gunmetal); // hood
-  B.add(rotZcyl(0.0075, 0.008, 0.026, sy - 0.004, 0.025), PAL.accent);
-  B.add(box(0.0022, 0.0022, 0.001, 0, sy, 0.0385), PAL.dotRed);
-  d.glass.add(box(0.034, 0.031, 0.0015, 0, sy, 0.041), PAL.lens);
-  // charging handle (animated)
-  d.movPivot.copy(V(0, 0.028, -0.125));
-  d.mov.add(box(0.05, 0.007, 0.016, 0, 0.028, -0.134), PAL.gunmetal).add(box(0.01, 0.009, 0.016, -0.027, 0.028, -0.136), PAL.anodized);
-  // curved polymer magazine (animated)
-  d.magPivot.copy(V(0, -0.044, 0.099));
-  d.mag.add(side([[0.064, -0.044], [0.134, -0.044], [0.15, -0.13], [0.178, -0.212], [0.108, -0.226], [0.088, -0.135]], 0.026, 0.004), PAL.tan);
-  d.mag.add(side([[0.104, -0.218], [0.184, -0.204], [0.188, -0.224], [0.106, -0.24]], 0.03, 0.004), PAL.poly);
-  for (let i = 0; i < 3; i++) d.mag.add(box(0.0272, 0.004, 0.05, 0, -0.1 - i * 0.03, 0.115 + i * 0.012), PAL.tanDark);
-  Object.assign(d, { sight: V(0, sy, 0.0385), muzzle: V(0, 0, 0.73), eject: V(0.026, 0.009, 0.045), magGrab: V(0, -0.236, 0.145), handleGrab: V(-0.03, 0.03, -0.14), stock: V(0, -0.02, -0.366), shell: 0 });
-  d.handR = gripHand(V(0.017, -0.09, -0.052), 0.29, V(0.15, -0.32, -0.42));
-  d.handL = underHand(V(-0.012, -0.028, 0.33), V(-0.24, -0.3, 0.02));
+  const d = blank(0, 'ar', 'handle'), B = d.body, sy = 0.05;
+  // receiver (stamped steel box), ribbed dust cover, rivets, recoil spring button
+  B.add(side([[-0.142, -0.03], [-0.128, -0.04], [0.122, -0.04], [0.128, -0.032], [0.128, 0.018], [-0.142, 0.018]], 0.042, 0.003), PAL.stamped);
+  const cover = rsect(0.0436, 0.021, 0.002, 0.0135, 0, 0.0255, 4);
+  B.add(loft([[-0.138, cover], [0.098, cover]]), PAL.blued);
+  for (const f of [-0.118, -0.094, -0.07, -0.046]) { const r = scaleSect(cover, 1.07, 1.1, 0, 0.0255); B.add(loft([[f, r], [f + 0.007, r]]), PAL.blued); }
+  B.add(box(0.009, 0.008, 0.008, 0, 0.025, -0.141), PAL.steel);
+  for (const [f, y] of [[0.1, -0.012], [0.112, -0.029], [0.088, -0.029], [-0.06, -0.029], [-0.082, -0.029], [-0.118, -0.024]]) B.add(rotZcyl(0.0026, 0.0434, 0, y, f, 8), PAL.steel);
+  // ejection port with the bolt carrier showing, selector lever (right side)
+  B.add(box(0.003, 0.016, 0.074, 0.0198, 0.006, 0.04), PAL.bore);
+  B.add(box(0.002, 0.007, 0.07, 0.0207, 0.0105, 0.042), PAL.steel);
+  B.add(side([[-0.112, 0.004], [-0.1, -0.002], [-0.012, 0.006], [-0.002, 0.004], [0.0, -0.008], [-0.008, -0.009], [-0.012, 0.0], [-0.1, 0.013], [-0.112, 0.011]], 0.0026, 0.0008, undefined, 1), PAL.stamped, at(0.0226, 0, 0));
+  B.add(rotZcyl(0.0042, 0.004, 0.0235, 0.007, -0.105, 10), PAL.steel);
+  // trigger guard (long stamped loop), trigger, paddle mag release, pistol grip (bakelite)
+  B.add(side([[-0.022, -0.04], [0.036, -0.04], [0.036, -0.046], [0.024, -0.066], [-0.01, -0.07], [-0.024, -0.062]],
+    0.01, 0.002, [[[-0.016, -0.044], [0.03, -0.044], [0.02, -0.061], [-0.008, -0.064], [-0.017, -0.058]]]), PAL.blued);
+  B.add(side([[0.012, -0.04], [0.02, -0.04], [0.022, -0.05], [0.016, -0.06], [0.011, -0.057], [0.014, -0.05]], 0.006, 0.0015), PAL.steel);
+  B.add(side([[0.039, -0.04], [0.046, -0.04], [0.045, -0.06], [0.038, -0.058]], 0.016, 0.002), PAL.blued);
+  B.add(side([[-0.052, -0.036], [-0.008, -0.036], [-0.011, -0.048], [-0.031, -0.13], [-0.037, -0.14], [-0.068, -0.143], [-0.077, -0.134], [-0.064, -0.06]], 0.03, 0.008), PAL.bakelite);
+  // rear tangent sight: base, inclined leaf, range slider, notch plate
+  B.add(side([[0.096, 0.016], [0.172, 0.016], [0.172, 0.026], [0.155, 0.034], [0.096, 0.035]], 0.032, 0.003), PAL.blued);
+  B.add(side([[0.082, 0.034], [0.15, 0.034], [0.15, 0.039], [0.082, 0.0415]], 0.017, 0.0015, undefined, 1), PAL.blued);
+  B.add(box(0.021, 0.009, 0.011, 0, 0.0385, 0.118), PAL.steel).add(box(0.006, 0.005, 0.006, 0.012, 0.039, 0.118), PAL.blued);
+  B.add(sect([[-0.013, 0.034], [0.013, 0.034], [0.013, sy + 0.0005], [0.003, sy + 0.0005], [0.003, sy - 0.0042], [0.0018, sy - 0.0058], [-0.0018, sy - 0.0058], [-0.003, sy - 0.0042], [-0.003, sy + 0.0005], [-0.013, sy + 0.0005]], 0.005, 0.082, 0.0008), PAL.blued);
+  // wooden handguards (upper over the gas tube, lower with a palm swell) + steel retainer band
+  const UH = (s: number) => scaleSect(rsect(0.032, 0.028, 0.003, 0.012, 0, 0.025, 3), s, s, 0, 0.022);
+  B.add(loft([[0.172, UH(0.92)], [0.18, UH(1)], [0.32, UH(1)], [0.33, UH(0.9)]]), PAL.wood);
+  const LH = (w: number, yb: number, yt: number) => rsect(w, yt - yb, 0.015, 0.004, 0, (yb + yt) / 2, 3, w - 0.006);
+  B.add(loft([[0.128, LH(0.042, -0.03, 0.01)], [0.15, LH(0.046, -0.032, 0.011)], [0.26, LH(0.05, -0.035, 0.012)], [0.345, LH(0.047, -0.033, 0.012)], [0.36, LH(0.041, -0.029, 0.01)]]), PAL.wood);
+  B.add(loft([[0.359, LH(0.045, -0.032, 0.013)], [0.373, LH(0.045, -0.032, 0.013)]]), PAL.blued);
+  // barrel, gas tube + gas block, front sight block with protective ears, cleaning rod, slant muzzle brake
+  B.add(cyl(0.0098, 0.43, 0.125, 0, 12), PAL.blued);
+  B.add(cyl(0.0085, 0.1, 0.325, 0.025, 12), PAL.blued);
+  B.add(side([[0.415, -0.011], [0.442, -0.011], [0.452, 0.0], [0.452, 0.025], [0.442, 0.035], [0.415, 0.035]], 0.024, 0.003), PAL.blued);
+  B.add(cyl(0.0135, 0.034, 0.497, 0, 12), PAL.blued);
+  B.add(side([[0.497, 0.0], [0.531, 0.0], [0.531, 0.016], [0.524, 0.029], [0.504, 0.029], [0.497, 0.016]], 0.02, 0.003), PAL.blued);
+  for (const x of [-0.0105, 0.0105]) B.add(side([[0.505, 0.024], [0.524, 0.024], [0.521, sy + 0.011], [0.508, sy + 0.011]], 0.003, 0.0008, undefined, 1), PAL.blued, at(x, 0, 0));
+  B.add(box(0.005, sy - 0.026, 0.004, 0, (sy + 0.026) / 2, 0.5145), PAL.blued);
+  B.add(box(0.008, 0.008, 0.022, 0, -0.016, 0.513), PAL.blued);
+  B.add(cyl(0.003, 0.16, 0.37, -0.0168, 6), PAL.steel).add(box(0.0072, 0.0072, 0.006, 0, -0.0168, 0.533), PAL.steel);
+  B.add(cyl(0.0108, 0.008, 0.552, 0, 12), PAL.steel);
+  const brake = new THREE.CylinderGeometry(0.0128, 0.0128, 0.034, 14, 1).rotateX(Math.PI / 2).translate(0, 0, -0.577);
+  const bp = brake.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < bp.count; i++) if (bp.getZ(i) < -0.59) bp.setZ(i, bp.getZ(i) + bp.getY(i) * 0.55); // slanted front (longer at the bottom)
+  brake.computeVertexNormals();
+  B.add(brake, PAL.blued);
+  // charging handle on the right (animated: racked back)
+  d.movPivot.copy(V(0.03, 0.0105, 0.072));
+  d.mov.add(box(0.018, 0.006, 0.009, 0.03, 0.0105, 0.072), PAL.steel).add(rotZcyl(0.0068, 0.013, 0.0445, 0.012, 0.072, 10), PAL.steel);
+  // curved (banana) steel magazine with lengthwise ribs and a team-coloured floor plate (animated)
+  d.magPivot.copy(V(0, -0.04, 0.085));
+  const R = 0.4, cf = 0.082, cy0 = -0.036, at0 = (t: number, o: number): [number, number] => [cf + R - (R - o) * Math.cos(t), cy0 - (R - o) * Math.sin(t)];
+  const edge = (t0: number, t1: number, o: number, n: number) => Array.from({ length: n }, (_, i) => at0(t0 + (t1 - t0) * (i / (n - 1)), o));
+  d.mag.add(side([...edge(0, 0.52, 0.033, 7), ...edge(0, 0.52, -0.035, 7).reverse()], 0.026, 0.003), PAL.blued);
+  for (const o of [0.014, -0.016]) d.mag.add(side([...edge(0.05, 0.47, o + 0.0035, 5), ...edge(0.05, 0.47, o - 0.0035, 5).reverse()], 0.0292, 0.0012, undefined, 1), PAL.blued);
+  d.mag.add(side([...edge(0.5, 0.548, 0.036, 2), ...edge(0.5, 0.548, -0.038, 2).reverse()], 0.03, 0.003), PAL.accent);
+  Object.assign(d, { sight: V(0, sy, 0.0845), muzzle: V(0, 0, 0.592), eject: V(0.024, 0.01, 0.04), magGrab: V(0, -0.236, 0.14), handleGrab: V(0.046, 0.012, 0.072), stock: V(0, -0.068, -0.403), shell: 0 });
+  // wooden fixed stock with steel butt plate (collapses while aiming)
+  d.stkPivot.copy(V(0, 0, -0.142));
+  const SS = (yb: number, yt: number, w: number) => rsect(w, yt - yb, 0.013, 0.01, 0, (yb + yt) / 2, 3, w - 0.004);
+  const butt = SS(-0.124, -0.012, 0.044);
+  d.stk.add(loft([[-0.392, butt], [-0.3, SS(-0.0917, -0.002, 0.042)], [-0.17, SS(-0.046, 0.012, 0.038)], [-0.15, SS(-0.037, 0.0135, 0.036)], [-0.13, SS(-0.032, 0.0135, 0.034)]]), PAL.wood);
+  d.stk.add(loft([[-0.403, scaleSect(butt, 1.03, 1.02, 0, -0.068)], [-0.392, scaleSect(butt, 1.03, 1.02, 0, -0.068)]]), PAL.blued);
+  d.handR = gripHand(V(0.0165, -0.09, -0.05), 0.3, V(0.15, -0.32, -0.42));
+  d.handL = underHand(V(-0.012, -0.037, 0.27), V(-0.24, -0.3, 0.0));
   return d;
 }
 
-// ------------------------------------------------------------------ Hornet SMG
+// ------------------------------------------------------------------ Hornet SMG (stamped tube receiver, wire stock, wooden foregrip)
 function smg(): WeaponDesign {
-  const d = blank(1, 'smg', 'handle'), B = d.body, sy = 0.068;
-  B.add(side([[-0.11, -0.046], [0.15, -0.046], [0.2, -0.014], [0.2, 0.026], [0.17, 0.034], [-0.11, 0.034], [-0.12, 0.02], [-0.12, -0.03]], 0.05, 0.006), PAL.polyGray);
-  B.add(side([[-0.105, 0.028], [0.165, 0.028], [0.165, 0.042], [-0.1, 0.042]], 0.044, 0.003), PAL.gunmetal);
-  rail(B, 0.22, -0.08, 0.042);
-  B.add(box(0.002, 0.014, 0.05, 0.0252, 0.012, 0.06), PAL.poly);
-  B.add(box(0.002, 0.006, 0.12, -0.0252, 0.02, 0.09), PAL.poly); // charging slot
-  for (let i = 0; i < 3; i++) B.add(box(0.0505, 0.003, 0.05, 0, -0.03 + i * 0.008, 0.16), PAL.poly); // vents
-  // integral suppressor
-  B.add(lathe([[0.007, 0.395], [0.007, 0.405], [0.021, 0.405], [0.025, 0.392], [0.025, 0.21], [0.021, 0.198], [0.012, 0.198]], 0.006, 18), PAL.gunmetal);
-  B.add(cyl(0.0258, 0.012, 0.228, 0.006, 18), PAL.accent);
-  for (const f of [0.3, 0.32, 0.34, 0.36]) B.add(cyl(0.0256, 0.003, f, 0.006, 18), PAL.poly);
-  // vertical foregrip
-  B.add(box(0.022, 0.01, 0.07, 0, -0.05, 0.13), PAL.gunmetal);
-  B.add(rbox(0.03, 0.09, 0.034, 0.012, 0, -0.098, 0.13), PAL.poly);
-  B.add(rbox(0.035, 0.012, 0.039, 0.005, 0, -0.144, 0.13), PAL.polyGray);
-  // grip, trigger, magwell
-  B.add(side([[-0.058, -0.044], [-0.02, -0.044], [-0.045, -0.13], [-0.084, -0.136], [-0.092, -0.124], [-0.074, -0.058]], 0.03, 0.007), PAL.poly);
-  trigger(B, -0.022, -0.046, PAL.polyGray);
-  B.add(side([[0.03, -0.04], [0.082, -0.04], [0.084, -0.066], [0.028, -0.066]], 0.032, 0.004), PAL.polyGray);
-  // folding wire stock
-  B.add(rbox(0.05, 0.03, 0.03, 0.006, 0, -0.01, -0.118), PAL.polyGray);
-  d.stkPivot.copy(V(0, 0, -0.12));
-  d.stk.add(box(0.006, 0.006, 0.21, 0.018, 0.012, -0.215), PAL.steel).add(box(0.006, 0.006, 0.21, -0.018, 0.012, -0.215), PAL.steel);
-  d.stk.add(box(0.006, 0.006, 0.2, 0, -0.038, -0.215), PAL.steel);
-  d.stk.add(rbox(0.046, 0.1, 0.016, 0.006, 0, -0.018, -0.322), PAL.rubber);
-  // holo sight with ring reticle
-  B.add(rbox(0.03, 0.012, 0.056, 0.002, 0, 0.047, 0.026), PAL.gunmetal);
-  B.add(sect(rrect(0.042, 0.036, 0.012, 0, sy), 0.05, 0.0, 0.003, [rrect(0.034, 0.028, 0.008, 0, sy)]), PAL.gunmetal);
-  B.add(new THREE.TorusGeometry(0.0055, 0.00045, 4, 28).translate(0, sy, -0.0365), PAL.dotRed);
-  B.add(box(0.0016, 0.0016, 0.001, 0, sy, 0.0365), PAL.dotRed);
-  B.add(rbox(0.012, 0.01, 0.02, 0.003, 0.024, sy - 0.01, 0.012), PAL.polyGray);
-  d.glass.add(box(0.034, 0.028, 0.0015, 0, sy, 0.039), PAL.lens);
-  // side charging handle (animated)
-  d.movPivot.copy(V(-0.03, 0.02, 0.14));
-  d.mov.add(box(0.012, 0.01, 0.018, -0.031, 0.02, 0.14), PAL.gunmetal).add(rotZcyl(0.007, 0.012, -0.041, 0.02, 0.14), PAL.poly);
-  // straight magazine (animated)
-  d.magPivot.copy(V(0, -0.044, 0.055));
-  d.mag.add(side([[0.036, -0.044], [0.074, -0.044], [0.082, -0.205], [0.044, -0.205]], 0.024, 0.003), PAL.poly);
-  d.mag.add(side([[0.04, -0.2], [0.088, -0.2], [0.088, -0.216], [0.04, -0.216]], 0.028, 0.003), PAL.accent);
-  Object.assign(d, { sight: V(0, sy, 0.0365), muzzle: V(0, 0.006, 0.41), eject: V(0.026, 0.012, 0.06), magGrab: V(0, -0.222, 0.064), handleGrab: V(-0.052, 0.02, 0.14), stock: V(0, -0.02, -0.33), shell: 1 });
-  d.handR = gripHand(V(0.016, -0.09, -0.068), 0.28, V(0.15, -0.32, -0.42));
-  d.handL = gripHand(V(-0.016, -0.1, 0.122), 0.05, V(-0.22, -0.34, -0.06), -1, [[1.3, 1.2, 0.5], [1.38, 1.25, 0.55], [1.4, 1.3, 0.55], [1.42, 1.3, 0.5]], [0.45, 0.6, 0.3]);
+  const d = blank(1, 'smg', 'handle'), B = d.body, sy = 0.05;
+  const tube = rsect(0.042, 0.046, 0.017, 0.017, 0, 0.002, 4);
+  B.add(loft([[-0.1, tube], [0.168, tube]]), PAL.stamped);
+  B.add(loft([[-0.112, scaleSect(tube, 0.88, 0.88, 0, 0.002)], [-0.106, scaleSect(tube, 1.05, 1.05, 0, 0.002)], [-0.097, scaleSect(tube, 1.05, 1.05, 0, 0.002)]]), PAL.blued); // end cap
+  B.add(cyl(0.007, 0.005, -0.116, 0.002, 12), PAL.steel); // cap release button
+  B.add(loft([[0.16, scaleSect(tube, 1.05, 1.05, 0, 0.002)], [0.172, scaleSect(tube, 1.05, 1.05, 0, 0.002)]]), PAL.blued); // front collar
+  B.add(box(0.007, 0.004, 0.2, 0, 0.0265, 0.04), PAL.stamped); // top rib
+  B.add(box(0.004, 0.013, 0.042, 0.0195, 0.0055, 0.05), PAL.bore); // ejection port
+  B.add(box(0.003, 0.005, 0.17, -0.0203, 0.004, 0.035), PAL.bore); // cocking slot (left)
+  B.add(side([[-0.075, -0.016], [0.1, -0.016], [0.1, -0.027], [0.092, -0.034], [-0.068, -0.034], [-0.075, -0.028]], 0.028, 0.003), PAL.stamped);
+  // magwell + trigger + grip
+  B.add(side([[0.042, -0.026], [0.094, -0.026], [0.097, -0.084], [0.039, -0.084]], 0.032, 0.003), PAL.blued);
+  trigger(B, -0.022, -0.034, PAL.blued);
+  B.add(side([[-0.074, -0.032], [-0.026, -0.032], [-0.029, -0.045], [-0.047, -0.125], [-0.055, -0.135], [-0.085, -0.137], [-0.093, -0.127], [-0.08, -0.055]], 0.03, 0.008), PAL.poly);
+  // slotted barrel shroud, barrel + muzzle nut
+  const slot = (f: number): [number, number][] => [[f, -0.007], [f + 0.024, -0.007], [f + 0.024, 0.007], [f, 0.007]];
+  B.add(side([[0.168, -0.0125], [0.29, -0.0125], [0.29, 0.0125], [0.168, 0.0125]], 0.034, 0.0075, [slot(0.182), slot(0.214), slot(0.246)]), PAL.stamped);
+  B.add(cyl(0.0085, 0.16, 0.16, 0, 12), PAL.blued);
+  B.add(cyl(0.0112, 0.018, 0.302, 0, 12), PAL.blued).add(cyl(0.0048, 0.001, 0.3202, 0, 10), PAL.bore);
+  // front: hooded post; rear: aperture with protective wings
+  B.add(side([[0.262, 0.012], [0.292, 0.012], [0.292, 0.024], [0.27, 0.027], [0.262, 0.024]], 0.012, 0.002), PAL.blued);
+  B.add(box(0.005, 0.016, 0.008, 0, 0.033, 0.279), PAL.blued);
+  B.add(sect(circle(0.0112, 16, 0, sy), 0.008, 0.275, 0.0012, [circle(0.0084, 16, 0, sy)]), PAL.blued);
+  B.add(box(0.003, sy - 0.024, 0.003, 0, (sy + 0.024) / 2, 0.279), PAL.blued);
+  B.add(box(0.018, 0.012, 0.022, 0, 0.03, -0.086), PAL.blued);
+  B.add(sect(rsect(0.024, 0.028, 0.004, 0.009, 0, sy, 3), 0.004, -0.092, 0.0008, [circle(0.0058, 16, 0, sy)]), PAL.blued);
+  for (const x of [-0.0148, 0.0148]) B.add(side([[-0.104, 0.026], [-0.072, 0.026], [-0.078, sy + 0.01], [-0.098, sy + 0.01]], 0.003, 0.0008, undefined, 1), PAL.blued, at(x, 0, 0));
+  // wooden vertical foregrip with finger grooves
+  B.add(box(0.02, 0.012, 0.034, 0, -0.025, 0.178), PAL.blued);
+  B.add(side([[0.158, -0.03], [0.198, -0.03], [0.2, -0.042], [0.195, -0.052], [0.2, -0.064], [0.195, -0.075], [0.2, -0.087], [0.195, -0.098], [0.198, -0.11], [0.19, -0.12], [0.162, -0.12], [0.156, -0.112], [0.158, -0.07]], 0.032, 0.01), PAL.wood);
+  B.add(side([[0.16, -0.117], [0.192, -0.117], [0.19, -0.127], [0.162, -0.127]], 0.03, 0.003), PAL.blued);
+  // cocking knob (left, animated)
+  d.movPivot.copy(V(-0.028, 0.004, 0.105));
+  d.mov.add(box(0.01, 0.005, 0.008, -0.025, 0.004, 0.105), PAL.steel).add(rotZcyl(0.0065, 0.011, -0.034, 0.004, 0.105, 10), PAL.blued);
+  // straight stick magazine (animated)
+  d.magPivot.copy(V(0, -0.05, 0.069));
+  d.mag.add(side([[0.048, -0.05], [0.088, -0.05], [0.09, -0.235], [0.05, -0.235]], 0.024, 0.0025), PAL.blued);
+  d.mag.add(side([[0.062, -0.09], [0.076, -0.09], [0.077, -0.222], [0.063, -0.222]], 0.0265, 0.001, undefined, 1), PAL.blued);
+  d.mag.add(side([[0.045, -0.23], [0.094, -0.23], [0.094, -0.243], [0.045, -0.243]], 0.028, 0.003), PAL.accent);
+  // folding wire stock (collapses while aiming)
+  B.add(rotZcyl(0.0055, 0.046, 0, -0.012, -0.104, 10), PAL.blued);
+  d.stkPivot.copy(V(0, 0, -0.104));
+  for (const x of [-0.0175, 0.0175]) d.stk.add(limb(V(x, 0.008, -0.1), V(x, 0.014, -0.335), 0.0045, 0.0045, 6), PAL.blued);
+  d.stk.add(limb(V(0, -0.014, -0.106), V(0, -0.07, -0.336), 0.0048, 0.0048, 6), PAL.blued);
+  d.stk.add(side([[-0.346, 0.026], [-0.332, 0.024], [-0.328, -0.078], [-0.342, -0.082]], 0.046, 0.004), PAL.blued);
+  d.stk.add(side([[-0.346, 0.026], [-0.356, 0.025], [-0.356, -0.081], [-0.342, -0.082]], 0.048, 0.004), PAL.rubber);
+  Object.assign(d, { sight: V(0, sy, -0.09), muzzle: V(0, 0, 0.322), eject: V(0.022, 0.008, 0.05), magGrab: V(0, -0.248, 0.07), handleGrab: V(-0.038, 0.004, 0.105), stock: V(0, -0.03, -0.356), shell: 1 });
+  d.handR = gripHand(V(0.0155, -0.088, -0.068), 0.28, V(0.15, -0.32, -0.42));
+  d.handL = gripHand(V(-0.0165, -0.075, 0.172), 0.05, V(-0.22, -0.34, -0.06), -1, [[1.3, 1.2, 0.5], [1.38, 1.25, 0.55], [1.4, 1.3, 0.55], [1.42, 1.3, 0.5]], [0.45, 0.6, 0.3]);
   return d;
 }
 
-// ------------------------------------------------------------------ Longbow .50 (bolt action)
+// ------------------------------------------------------------------ Longbow .50 (bolt action, walnut stock)
 function sniper(): WeaponDesign {
-  const d = blank(2, 'sniper', 'bolt'), B = d.body, sy = 0.078;
-  B.add(cyl(0.019, 0.25, -0.12, 0.004, 16), PAL.gunmetal);
-  B.add(box(0.002, 0.016, 0.06, 0.0185, 0.012, -0.01), PAL.poly);
-  B.add(side([[-0.145, -0.008], [0.16, -0.008], [0.16, -0.05], [0.11, -0.056], [-0.02, -0.056], [-0.145, -0.046]], 0.054, 0.006), PAL.tan);
-  B.add(sect(rrect(0.058, 0.06, 0.016, 0, 0), 0.37, 0.15, 0.004), PAL.tan);
-  for (let i = 0; i < 5; i++) B.add(box(0.0595, 0.012, 0.036, 0, 0.002, 0.2 + i * 0.062), PAL.tanDark);
-  B.add(sect(rrect(0.0596, 0.0616, 0.016, 0, 0), 0.012, 0.5, 0.001), PAL.accent);
-  rail(B, 0.26, -0.115, 0.022);
-  B.add(cyl(0.0135, 0.37, 0.5, 0.004, 14), PAL.steel);
-  for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + Math.PI / 4; B.add(box(0.004, 0.004, 0.3, Math.sin(a) * 0.0122, 0.004 + Math.cos(a) * 0.0122, 0.68), PAL.poly); }
-  B.add(sect(rrect(0.044, 0.036, 0.008, 0, 0.004), 0.08, 0.86, 0.003), PAL.gunmetal);
-  for (const f of [0.876, 0.897, 0.918]) B.add(box(0.046, 0.022, 0.011, 0, 0.004, f), PAL.poly);
-  // skeleton stock
-  d.stkPivot.copy(V(0, 0, -0.14));
-  d.stk.add(side([[-0.14, 0.03], [-0.48, 0.04], [-0.5, 0.03], [-0.5, -0.1], [-0.47, -0.11], [-0.3, -0.05], [-0.2, -0.045], [-0.14, -0.04]], 0.05, 0.006,
-    [[[-0.31, 0.012], [-0.44, 0.016], [-0.455, -0.07], [-0.44, -0.085], [-0.33, -0.038]]]), PAL.tan);
-  d.stk.add(side([[-0.29, 0.034], [-0.44, 0.038], [-0.44, 0.058], [-0.31, 0.054]], 0.04, 0.005), PAL.poly);
-  d.stk.add(side([[-0.5, 0.042], [-0.52, 0.042], [-0.52, -0.112], [-0.5, -0.102]], 0.054, 0.004), PAL.rubber);
-  d.stk.add(box(0.0505, 0.006, 0.08, 0, -0.03, -0.24), PAL.accent);
-  B.add(side([[-0.068, -0.05], [-0.03, -0.05], [-0.044, -0.142], [-0.084, -0.148], [-0.092, -0.135], [-0.082, -0.065]], 0.034, 0.007), PAL.poly);
-  trigger(B, -0.012, -0.054, PAL.gunmetal);
-  // folded bipod
-  B.add(box(0.042, 0.016, 0.03, 0, -0.036, 0.49), PAL.gunmetal);
-  for (const x of [-0.013, 0.013]) { B.add(box(0.01, 0.01, 0.2, x, -0.038, 0.385), PAL.gunmetal); B.add(rbox(0.014, 0.014, 0.02, 0.004, x, -0.038, 0.275), PAL.rubber); }
-  // scope
-  B.add(lathe([[0.0, -0.17], [0.024, -0.17], [0.027, -0.15], [0.027, -0.115], [0.0165, -0.085], [0.0165, 0.12], [0.024, 0.165], [0.031, 0.19], [0.031, 0.25], [0.028, 0.256], [0.0, 0.256]], sy, 22), PAL.gunmetal);
-  B.add(cyl(0.0275, 0.022, -0.192, sy, 20), PAL.rubber);
-  B.add(cyl(0.028, 0.003, 0.246, sy, 20), PAL.lens); B.add(cyl(0.0225, 0.003, -0.168, sy, 20), PAL.lens);
-  B.add(vcyl(0.013, 0.022, 0, sy + 0.025, 0.02, 16), PAL.gunmetal); B.add(vcyl(0.0135, 0.005, 0, sy + 0.034, 0.02, 16), PAL.accent);
-  B.add(rotZcyl(0.012, 0.02, 0.025, sy, 0.02, 16), PAL.gunmetal); B.add(rotZcyl(0.015, 0.016, -0.024, sy, 0.02, 16), PAL.gunmetal);
-  for (const f of [-0.045, 0.095]) {
-    B.add(sect(circle(0.021, 18, 0, sy), 0.018, f, 0.002, [circle(0.0163, 18, 0, sy)]), PAL.gunmetal);
-    B.add(box(0.024, 0.03, 0.018, 0, 0.044, f + 0.009), PAL.gunmetal);
+  const d = blank(2, 'sniper', 'bolt'), B = d.body, sy = 0.074;
+  // round action, recoil lug ring, ejection port, scope base
+  B.add(cyl(0.0175, 0.26, -0.13, 0, 16), PAL.blued);
+  B.add(cyl(0.0188, 0.012, 0.128, 0, 16), PAL.blued);
+  B.add(box(0.004, 0.012, 0.075, 0.0158, 0.007, -0.022), PAL.bore);
+  B.add(box(0.017, 0.006, 0.24, 0, 0.0195, 0.0), PAL.blued);
+  for (const f of [-0.085, -0.035, 0.035, 0.085]) B.add(box(0.0176, 0.0024, 0.003, 0, 0.0216, f), PAL.bore);
+  // heavy barrel + ported muzzle brake
+  B.add(cyl(0.0138, 0.1, 0.14, 0, 16), PAL.blued);
+  B.add(cyl(0.0138, 0.02, 0.24, 0, 16, 0.0124), PAL.blued);
+  B.add(cyl(0.0124, 0.46, 0.26, 0, 16, 0.0112), PAL.blued);
+  const port = (f: number): [number, number][] => [[f, -0.0075], [f + 0.016, -0.0075], [f + 0.016, 0.0075], [f, 0.0075]];
+  B.add(side([[0.712, -0.0118], [0.79, -0.0118], [0.79, 0.0118], [0.712, 0.0118]], 0.034, 0.0075, [port(0.722), port(0.745), port(0.768)]), PAL.blued);
+  B.add(cyl(0.0058, 0.0012, 0.7935, 0, 10), PAL.bore);
+  // walnut stock: action bed + wrist + pistol grip (body), tapered lofted forend, bottom metal
+  B.add(side([[0.15, -0.004], [0.15, -0.058], [0.13, -0.061], [-0.035, -0.061], [-0.042, -0.064], [-0.05, -0.08], [-0.06, -0.11], [-0.066, -0.13], [-0.068, -0.142], [-0.078, -0.15],
+    [-0.1, -0.152], [-0.11, -0.146], [-0.114, -0.13], [-0.112, -0.105], [-0.118, -0.09], [-0.135, -0.082], [-0.17, -0.083], [-0.17, -0.0185], [-0.155, -0.018], [-0.13, 0.002], [0.13, 0.002]], 0.044, 0.013), PAL.walnut);
+  B.add(side([[-0.07, -0.146], [-0.112, -0.148], [-0.112, -0.157], [-0.072, -0.155]], 0.036, 0.003), PAL.poly);
+  const FE = (w: number, yb: number, yt: number) => rsect(w, yt - yb, 0.018, 0.008, 0, (yb + yt) / 2, 3, w - 0.006);
+  B.add(loft([[0.14, FE(0.046, -0.06, -0.002)], [0.3, FE(0.046, -0.053, -0.003)], [0.47, FE(0.042, -0.046, -0.004)], [0.495, FE(0.038, -0.041, -0.006)], [0.506, FE(0.03, -0.034, -0.009)]]), PAL.walnut);
+  B.add(side([[-0.045, -0.058], [0.135, -0.058], [0.135, -0.065], [-0.045, -0.065]], 0.03, 0.002), PAL.blued);
+  trigger(B, -0.032, -0.064, PAL.blued);
+  // folded bipod under the forend tip
+  B.add(box(0.026, 0.012, 0.03, 0, -0.05, 0.462), PAL.blued).add(rotZcyl(0.005, 0.036, 0, -0.058, 0.464, 8), PAL.steel);
+  for (const x of [-0.012, 0.012]) {
+    B.add(box(0.008, 0.008, 0.13, x, -0.061, 0.4), PAL.blued).add(box(0.006, 0.006, 0.04, x, -0.061, 0.32), PAL.steel).add(box(0.012, 0.012, 0.016, x, -0.061, 0.295), PAL.rubber);
   }
-  d.glass.add(cyl(0.023, 0.002, -0.174, sy, 20), PAL.lens).add(cyl(0.029, 0.002, 0.252, sy, 20), PAL.lens);
+  // scope: ocular + eyecup, power ring, tube, objective bell, turrets, rings
+  B.add(lathe([[0.0, -0.198], [0.0215, -0.198], [0.0255, -0.194], [0.0265, -0.182], [0.0265, -0.142], [0.0225, -0.132], [0.0168, -0.108], [0.0168, 0.085], [0.0195, 0.105],
+    [0.0305, 0.155], [0.0315, 0.165], [0.0315, 0.252], [0.029, 0.258], [0.0, 0.258]], sy, 18), PAL.blued);
+  B.add(cyl(0.0255, 0.018, -0.216, sy, 18), PAL.rubber).add(cyl(0.0272, 0.014, -0.17, sy, 18), PAL.rubber);
+  B.add(cyl(0.021, 0.001, -0.1992, sy, 18), PAL.lens).add(cyl(0.0275, 0.001, 0.258, sy, 18), PAL.lens);
+  B.add(sect(rrect(0.036, 0.036, 0.008, 0, sy), 0.036, -0.003, 0.002), PAL.blued);
+  B.add(vcyl(0.0115, 0.022, 0, sy + 0.025, 0.015, 14), PAL.blued).add(vcyl(0.012, 0.006, 0, sy + 0.038, 0.015, 14), PAL.accent);
+  B.add(rotZcyl(0.0115, 0.02, 0.026, sy, 0.015, 14), PAL.blued).add(rotZcyl(0.012, 0.006, 0.038, sy, 0.015, 14), PAL.accent);
+  B.add(rotZcyl(0.0125, 0.016, -0.024, sy, 0.015, 14), PAL.blued);
+  for (const f of [-0.072, 0.07]) {
+    B.add(cyl(0.0198, 0.016, f, sy, 16), PAL.blued).add(box(0.0405, 0.0016, 0.0166, 0, sy, f + 0.008), PAL.bore);
+    B.add(side([[f - 0.002, 0.021], [f + 0.018, 0.021], [f + 0.016, sy - 0.012], [f, sy - 0.012]], 0.018, 0.002), PAL.blued);
+    B.add(box(0.005, 0.006, 0.006, 0.0105, 0.031, f + 0.008), PAL.steel);
+  }
+  d.glass.add(cyl(0.021, 0.0015, -0.2015, sy, 18), PAL.lens).add(cyl(0.0285, 0.0015, 0.2595, sy, 18), PAL.lens);
   // bolt (animated: lift around the bore, then pull back)
-  d.movPivot.copy(V(0, 0.004, -0.06));
-  d.mov.add(cyl(0.016, 0.045, -0.168, 0.004, 14), PAL.gunmetal).add(cyl(0.012, 0.1, -0.12, 0.004, 12), PAL.steel);
-  d.mov.add(limb(V(0.012, 0.004, -0.075), V(0.052, -0.022, -0.09), 0.0045, 0.004, 8), PAL.steel);
-  d.mov.add(new THREE.SphereGeometry(0.0115, 12, 8).translate(0.056, -0.026, 0.091), PAL.poly);
-  // box magazine (animated)
-  d.magPivot.copy(V(0, -0.05, 0.105));
-  d.mag.add(side([[0.06, -0.05], [0.15, -0.05], [0.15, -0.118], [0.06, -0.118]], 0.038, 0.004), PAL.gunmetal);
-  d.mag.add(side([[0.056, -0.115], [0.154, -0.115], [0.154, -0.128], [0.056, -0.128]], 0.04, 0.003), PAL.poly);
-  Object.assign(d, { sight: V(0, sy, -0.174), muzzle: V(0, 0.004, 0.945), eject: V(0.024, 0.012, -0.01), magGrab: V(0, -0.132, 0.105), handleGrab: V(0.056, -0.026, -0.091), stock: V(0, -0.03, -0.52), shell: 3 });
-  d.handR = gripHand(V(0.019, -0.1, -0.075), 0.15, V(0.15, -0.34, -0.44));
-  d.handL = underHand(V(-0.012, -0.031, 0.34), V(-0.24, -0.3, 0.04));
+  d.movPivot.copy(V(0, 0, -0.06));
+  d.mov.add(cyl(0.0152, 0.042, -0.172, 0, 14), PAL.blued).add(cyl(0.0085, 0.022, -0.194, 0.002, 10), PAL.blued);
+  d.mov.add(cyl(0.0128, 0.13, -0.13, 0, 14), PAL.steel);
+  d.mov.add(limb(V(0.012, 0, -0.1), V(0.046, -0.02, -0.114), 0.0042, 0.0038, 8), PAL.steel);
+  d.mov.add(new THREE.SphereGeometry(0.0105, 12, 8).translate(0.05, -0.024, 0.116), PAL.poly);
+  // detachable box magazine (animated)
+  d.magPivot.copy(V(0, -0.061, 0.08));
+  d.mag.add(side([[0.05, -0.04], [0.11, -0.04], [0.111, -0.098], [0.049, -0.098]], 0.032, 0.003), PAL.blued);
+  d.mag.add(side([[0.045, -0.095], [0.115, -0.095], [0.115, -0.106], [0.045, -0.106]], 0.036, 0.003), PAL.stamped);
+  d.mag.add(box(0.0366, 0.0035, 0.026, 0, -0.1, 0.08), PAL.accent);
+  // butt: Monte Carlo comb (clears the bolt's travel), left cheekpiece, sling stud, rubber pad (collapses while aiming)
+  d.stkPivot.copy(V(0, 0, -0.15));
+  d.stk.add(side([[-0.15, -0.0185], [-0.272, -0.0185], [-0.3, 0.006], [-0.318, 0.016], [-0.43, 0.019], [-0.455, 0.012], [-0.47, 0.004], [-0.472, -0.006], [-0.472, -0.118], [-0.466, -0.128],
+    [-0.3, -0.1], [-0.2, -0.088], [-0.15, -0.083]], 0.046, 0.013), PAL.walnut);
+  d.stk.add(side([[-0.3, -0.008], [-0.44, -0.006], [-0.452, -0.028], [-0.44, -0.05], [-0.31, -0.046], [-0.294, -0.026]], 0.01, 0.003), PAL.walnut, at(-0.0225, 0, 0));
+  d.stk.add(vcyl(0.004, 0.012, 0, -0.112, -0.41, 8), PAL.steel);
+  d.stk.add(side([[-0.47, 0.006], [-0.49, 0.006], [-0.492, -0.128], [-0.468, -0.13]], 0.048, 0.006), PAL.rubber);
+  Object.assign(d, { sight: V(0, sy, -0.2), muzzle: V(0, 0, 0.795), eject: V(0.02, 0.008, -0.02), magGrab: V(0, -0.108, 0.08), handleGrab: V(0.05, -0.024, -0.116), stock: V(0, -0.062, -0.492), shell: 3 });
+  d.handR = gripHand(V(0.0215, -0.105, -0.09), 0.3, V(0.15, -0.34, -0.44));
+  d.handL = underHand(V(-0.012, -0.056, 0.25), V(-0.24, -0.3, 0.02));
   return d;
 }
 
-// ------------------------------------------------------------------ Breacher 12 (pump)
+// ------------------------------------------------------------------ Breacher 12 (pump action, wood furniture)
 function shotgun(): WeaponDesign {
-  const d = blank(3, 'shotgun', 'pump'), B = d.body, sy = 0.05;
-  B.add(side([[-0.1, -0.042], [0.165, -0.042], [0.165, 0.034], [-0.06, 0.034], [-0.1, 0.018]], 0.05, 0.005), PAL.gunmetal);
-  B.add(box(0.03, 0.002, 0.1, 0, -0.0425, 0.08), PAL.poly);
-  B.add(box(0.002, 0.022, 0.06, 0.0252, 0.006, 0.075), PAL.poly);
-  // side saddle with spare shells (visible from the shooter's view)
-  B.add(rbox(0.006, 0.046, 0.12, 0.002, -0.028, -0.004, 0.06), PAL.polyGray);
-  for (let i = 0; i < 4; i++) { const f = 0.018 + i * 0.028; B.add(vcyl(0.0105, 0.05, -0.0415, 0.006, f, 12), PAL.hull); B.add(vcyl(0.0112, 0.013, -0.0415, -0.025, f, 12), PAL.brass); }
-  // barrel, tube, muzzle
-  B.add(cyl(0.012, 0.46, 0.165, 0.014, 14), PAL.steel);
-  B.add(cyl(0.0125, 0.39, 0.165, -0.017, 14), PAL.gunmetal);
-  B.add(cyl(0.014, 0.022, 0.555, -0.017, 14), PAL.gunmetal);
-  B.add(sect(rrect(0.03, 0.06, 0.01, 0, -0.002), 0.016, 0.535, 0.002), PAL.gunmetal);
-  B.add(lathe([[0.0105, 0.6], [0.0175, 0.6], [0.0175, 0.655], [0.012, 0.655]], 0.014, 14), PAL.gunmetal);
-  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; B.add(new THREE.ConeGeometry(0.0045, 0.014, 4).rotateX(-Math.PI / 2).translate(Math.cos(a) * 0.0138, 0.014 + Math.sin(a) * 0.0138, -0.662), PAL.gunmetal); }
-  // sights: ghost ring + fibre front blade
-  B.add(side([[0.59, 0.024], [0.612, 0.024], [0.612, 0.044], [0.604, 0.048], [0.596, 0.048]], 0.007, 0.0015), PAL.gunmetal);
-  B.add(cyl(0.0024, 0.01, 0.594, sy, 8), PAL.dotGreen);
-  B.add(sect(circle(0.0105, 18, 0, sy), 0.006, -0.045, 0.001, [circle(0.0058, 18, 0, sy)]), PAL.gunmetal);
-  for (const x of [-0.016, 0.016]) B.add(box(0.004, 0.026, 0.016, x, sy - 0.004, -0.042), PAL.gunmetal);
-  B.add(box(0.036, 0.008, 0.03, 0, 0.037, -0.04), PAL.gunmetal);
-  // stock + grip
-  B.add(side([[-0.07, -0.04], [-0.03, -0.04], [-0.05, -0.128], [-0.09, -0.134], [-0.098, -0.12], [-0.085, -0.056]], 0.034, 0.007), PAL.poly);
-  d.stkPivot.copy(V(0, 0, -0.1));
-  d.stk.add(side([[-0.1, 0.022], [-0.4, 0.014], [-0.405, -0.1], [-0.385, -0.106], [-0.2, -0.045], [-0.1, -0.036]], 0.044, 0.006), PAL.poly);
-  d.stk.add(side([[-0.405, 0.016], [-0.425, 0.016], [-0.425, -0.106], [-0.405, -0.102]], 0.046, 0.004), PAL.rubber);
-  trigger(B, -0.03, -0.042, PAL.gunmetal);
-  // pump (animated)
-  d.movPivot.copy(V(0, -0.012, 0.33));
-  const P = d.mov;
-  P.add(sect(rrect(0.054, 0.046, 0.016, 0, -0.012), 0.18, 0.24, 0.004), PAL.poly);
-  for (let f = 0.262; f < 0.39; f += 0.02) P.add(sect(rrect(0.0556, 0.0476, 0.016, 0, -0.012), 0.006, f, 0.001), PAL.polyGray);
-  P.add(sect(rrect(0.0556, 0.0476, 0.016, 0, -0.012), 0.01, 0.4, 0.001), PAL.accent);
-  for (const x of [-0.022, 0.022]) P.add(box(0.004, 0.006, 0.09, x, -0.014, 0.2), PAL.steel);
+  const d = blank(3, 'shotgun', 'pump'), B = d.body, yb = 0.012, yt = -0.018, sy = 0.037;
+  // receiver: ejection + loading ports, matted top rib
+  B.add(side([[-0.105, -0.04], [0.16, -0.04], [0.16, 0.026], [0.152, 0.032], [-0.07, 0.032], [-0.1, 0.022], [-0.105, 0.008]], 0.05, 0.006), PAL.blued);
+  B.add(box(0.009, 0.0025, 0.21, 0, 0.0332, 0.045), PAL.stamped);
+  B.add(box(0.003, 0.024, 0.075, 0.0245, 0.007, 0.085), PAL.bore);
+  B.add(box(0.002, 0.012, 0.05, 0.0256, 0.004, 0.072), PAL.steel);
+  B.add(box(0.03, 0.003, 0.1, 0, -0.0405, 0.085), PAL.bore);
+  B.add(side([[-0.1, -0.026], [0.035, -0.026], [0.042, -0.041], [-0.1, -0.041]], 0.0514, 0.002, undefined, 1), PAL.stamped); // trigger plate
+  for (const f of [-0.07, 0.012]) B.add(rotZcyl(0.0028, 0.0526, 0, -0.019, f, 8), PAL.steel);
+  B.add(box(0.008, 0.004, 0.01, 0.0, -0.043, 0.045), PAL.steel); // action release
+  // side saddle with spare shells (left side, visible to the shooter)
+  B.add(side([[-0.002, -0.032], [0.122, -0.032], [0.122, 0.02], [-0.002, 0.02]], 0.005, 0.0015, undefined, 1), PAL.poly, at(-0.0275, 0, 0));
+  B.add(box(0.0056, 0.005, 0.124, -0.0275, 0.0165, 0.06), PAL.accent);
+  for (let i = 0; i < 4; i++) { const f = 0.012 + i * 0.028; B.add(vcyl(0.0102, 0.046, -0.0405, 0.004, f, 10), PAL.hull).add(vcyl(0.0108, 0.012, -0.0405, -0.024, f, 10), PAL.brass); }
+  trigger(B, -0.03, -0.04, PAL.blued);
+  B.add(rotZcyl(0.0042, 0.052, 0, -0.033, -0.03, 10), PAL.steel); // cross-bolt safety
+  // barrel with vent rib + brass bead, magazine tube, barrel clamp
+  B.add(cyl(0.0118, 0.465, 0.16, yb, 16), PAL.blued);
+  B.add(cyl(0.0128, 0.012, 0.612, yb, 16), PAL.blued).add(cyl(0.0088, 0.001, 0.6245, yb, 12), PAL.bore);
+  B.add(box(0.0075, 0.003, 0.44, 0, 0.0305, 0.39), PAL.stamped);
+  for (let f = 0.19; f < 0.6; f += 0.05) B.add(box(0.004, 0.006, 0.006, 0, 0.0265, f), PAL.stamped);
+  B.add(box(0.003, 0.004, 0.004, 0, 0.032, 0.606), PAL.stamped).add(new THREE.SphereGeometry(0.0044, 10, 8).translate(0, sy, -0.606), PAL.brass);
+  B.add(cyl(0.0112, 0.42, 0.16, yt, 14), PAL.blued);
+  B.add(cyl(0.0122, 0.022, 0.578, yt, 14), PAL.blued).add(cyl(0.0126, 0.006, 0.584, yt, 14), PAL.stamped);
+  B.add(side([[0.552, yt - 0.012], [0.566, yt - 0.012], [0.566, yb + 0.004], [0.552, yb + 0.004]], 0.018, 0.003), PAL.blued);
+  // wooden stock: semi-pistol grip (body) + butt with spacer and recoil pad (collapses while aiming)
+  B.add(side([[-0.098, 0.022], [-0.098, -0.034], [-0.045, -0.034], [-0.049, -0.05], [-0.062, -0.076], [-0.073, -0.096], [-0.082, -0.106], [-0.098, -0.11], [-0.112, -0.104], [-0.124, -0.088], [-0.15, -0.074], [-0.19, -0.072], [-0.19, 0.0015], [-0.15, 0.007], [-0.115, 0.016]], 0.04, 0.012), PAL.wood);
+  d.stkPivot.copy(V(0, 0, -0.18));
+  d.stk.add(side([[-0.17, 0.0042], [-0.4, -0.011], [-0.406, -0.018], [-0.406, -0.118], [-0.4, -0.126], [-0.19, -0.072], [-0.17, -0.072]], 0.044, 0.013), PAL.wood);
+  d.stk.add(side([[-0.405, -0.014], [-0.41, -0.014], [-0.41, -0.123], [-0.405, -0.122]], 0.044, 0.002, undefined, 1), PAL.white);
+  d.stk.add(side([[-0.409, -0.013], [-0.43, -0.013], [-0.432, -0.122], [-0.409, -0.124]], 0.046, 0.005), PAL.rubber);
+  // ribbed wooden pump (animated) + action bars
+  d.movPivot.copy(V(0, yt, 0.335));
+  const P = (s: number) => scaleSect(rsect(0.054, 0.048, 0.02, 0.014, 0, -0.018, 3, 0.05), s, s, 0, -0.018);
+  const secs: [number, [number, number][]][] = [[0.232, P(0.86)], [0.242, P(1)]];
+  for (let i = 0; i < 7; i++) { const f = 0.264 + i * 0.024; secs.push([f - 0.005, P(1)], [f, P(0.935)], [f + 0.005, P(1)]); }
+  secs.push([0.428, P(1)], [0.438, P(0.88)]);
+  d.mov.add(loft(secs), PAL.wood);
+  for (const x of [-0.019, 0.019]) d.mov.add(box(0.003, 0.006, 0.1, x, -0.008, 0.2), PAL.steel);
   // the "mag" is the single shell carried by the left hand during reload
   d.magPivot.copy(V(0, -0.05, 0.08));
-  d.mag.add(cyl(0.0105, 0.05, 0.08, -0.05, 12), PAL.hull).add(cyl(0.0112, 0.013, 0.067, -0.05, 12), PAL.brass);
-  Object.assign(d, { sight: V(0, sy, -0.042), muzzle: V(0, 0.014, 0.67), eject: V(0.026, 0.008, 0.075), magGrab: V(0, -0.056, 0.08), handleGrab: V(0, -0.035, 0.33), stock: V(0, -0.04, -0.425), shell: 2 });
-  d.handR = gripHand(V(0.018, -0.084, -0.077), 0.22, V(0.15, -0.32, -0.42));
-  d.handL = underHand(V(-0.012, -0.036, 0.33), V(-0.24, -0.3, 0.04));
+  d.mag.add(cyl(0.0102, 0.05, 0.08, -0.05, 10), PAL.hull).add(cyl(0.0108, 0.012, 0.068, -0.05, 10), PAL.brass);
+  Object.assign(d, { sight: V(0, sy, -0.06), muzzle: V(0, yb, 0.626), eject: V(0.026, 0.008, 0.085), magGrab: V(0, -0.054, 0.085), handleGrab: V(0, -0.044, 0.335), stock: V(0, -0.068, -0.432), shell: 2 });
+  d.handR = gripHand(V(0.0205, -0.08, -0.088), 0.38, V(0.15, -0.32, -0.44));
+  d.handL = underHand(V(-0.012, -0.045, 0.335), V(-0.24, -0.3, 0.04));
   return d;
 }
 
-// ------------------------------------------------------------------ P9 Sidearm
-function pistol(): WeaponDesign {
-  const d = blank(4, 'pistol', 'slide'), sy = 0.041, B = d.body, S = d.mov;
-  d.movPivot.copy(V(0, 0.016, 0));
-  S.add(side([[-0.088, 0.0], [0.104, 0.0], [0.104, 0.025], [0.098, 0.032], [-0.083, 0.032], [-0.088, 0.027]], 0.027, 0.004), PAL.gunmetal);
-  for (let i = 0; i < 6; i++) S.add(box(0.0284, 0.02, 0.0022, 0, 0.015, -0.078 + i * 0.006), PAL.poly);
-  for (let i = 0; i < 3; i++) S.add(box(0.0284, 0.016, 0.0022, 0, 0.014, 0.07 + i * 0.006), PAL.poly);
-  S.add(box(0.016, 0.002, 0.03, 0.002, 0.0322, 0.012), PAL.poly).add(box(0.013, 0.0016, 0.026, 0.002, 0.033, 0.012), PAL.steelWorn);
-  S.add(cyl(0.0058, 0.002, 0.104, 0.014, 10), PAL.poly);
-  S.add(box(0.0276, 0.0025, 0.1, 0, 0.005, 0.0), PAL.accent);
-  S.add(box(0.022, 0.004, 0.01, 0, 0.034, -0.078), PAL.gunmetal);
-  for (const x of [-0.0068, 0.0068]) { S.add(box(0.0062, 0.007, 0.01, x, 0.0375, -0.078), PAL.gunmetal); S.add(box(0.002, 0.002, 0.001, x, 0.0372, -0.0835), PAL.dotGreen); }
-  S.add(box(0.0042, 0.009, 0.007, 0, 0.0365, 0.092), PAL.gunmetal).add(box(0.0022, 0.0022, 0.001, 0, 0.0372, 0.0884), PAL.dotGreen);
-  // frame + grip
-  B.add(side([[-0.075, -0.022], [0.104, -0.022], [0.104, 0.0], [-0.08, 0.0]], 0.025, 0.003), PAL.poly);
-  B.add(box(0.022, 0.006, 0.05, 0, -0.025, 0.075), PAL.poly);
-  for (let i = 0; i < 4; i++) B.add(box(0.024, 0.003, 0.005, 0, -0.029, 0.058 + i * 0.012), PAL.poly);
-  B.add(side([[-0.094, -0.004], [-0.075, -0.022], [-0.022, -0.022], [-0.04, -0.118], [-0.086, -0.126], [-0.102, -0.112], [-0.096, -0.03]], 0.03, 0.007), PAL.poly);
-  B.add(side([[-0.036, -0.036], [-0.05, -0.104], [-0.084, -0.11], [-0.088, -0.04]], 0.0312, 0.002), PAL.polyGray);
-  B.add(side([[-0.024, -0.022], [0.03, -0.022], [0.03, -0.048], [-0.03, -0.05]], 0.01, 0.002, [[[-0.019, -0.026], [0.025, -0.026], [0.025, -0.043], [-0.024, -0.045]]]), PAL.poly);
-  B.add(side([[0.002, -0.022], [0.01, -0.022], [0.011, -0.034], [0.006, -0.04], [0.002, -0.037]], 0.006, 0.0015), PAL.poly);
-  B.add(box(0.003, 0.006, 0.022, -0.0145, -0.003, 0.018), PAL.gunmetal);
-  B.add(cyl(0.007, 0.024, 0.08, 0.014, 10), PAL.steel);
-  // magazine (animated)
-  d.magPivot.copy(V(0, -0.02, -0.055));
-  d.mag.add(side([[-0.035, -0.02], [-0.071, -0.02], [-0.081, -0.118], [-0.043, -0.116]], 0.02, 0.002), PAL.gunmetal);
-  d.mag.add(side([[-0.038, -0.113], [-0.087, -0.119], [-0.089, -0.131], [-0.038, -0.126]], 0.027, 0.003), PAL.poly);
-  Object.assign(d, { sight: V(0, sy, -0.078), muzzle: V(0, 0.014, 0.11), eject: V(0.012, 0.034, 0.01), magGrab: V(0, -0.135, -0.062), handleGrab: V(0, 0.03, -0.07), stock: V(0, -0.06, -0.09), shell: 1 });
-  d.handR = gripHand(V(0.016, -0.072, -0.064), 0.2, V(0.12, -0.32, -0.36));
-  d.handL = { side: -1, q: V(-0.036, -0.088, -0.05), palm: new THREE.Vector3(1, 0.15, 0).normalize(), fingers: new THREE.Vector3(0.1, -0.2, -1).normalize(),
-    curl: [[1.15, 1.0, 0.5], [1.25, 1.05, 0.5], [1.3, 1.05, 0.5], [1.3, 1.0, 0.5]], thumb: [0.05, 0.1, 0.05], elbow: V(-0.2, -0.32, -0.24) };
-  return d;
-}
-
-const DESIGNS = [ar, smg, sniper, shotgun, pistol];
+const DESIGNS = [ar, smg, sniper, shotgun];
+/** Number of weapon designs (indices match shared/weapons.ts WEAPONS). */
+export const DESIGN_COUNT = DESIGNS.length;
 /** Fresh (uncached) design: geometry builders are consumed by Geo.build(). */
 export function design(idx: number): WeaponDesign {
   const d = (DESIGNS[idx] ?? ar)();
@@ -343,7 +358,7 @@ export function handGeo(geo: Geo, h: HandPose): THREE.Vector3 {
 }
 
 // ------------------------------------------------------------------ standalone model (menu showcase)
-/** Uniform scale so the VK-7 rifle is ~1 unit long; all weapons share it (pistol stays small). */
+/** Uniform scale so the VK-7 rifle is ~1 unit long; all weapons share it. */
 export const SHOWCASE_SCALE = 0.92;
 let glassMatShared: THREE.MeshStandardMaterial | null = null;
 export function glassMaterial() {

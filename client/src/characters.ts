@@ -3,7 +3,7 @@
 // Pose is procedural: 2-bone IK legs (run cycle, crouch, slide), IK arms holding the weapon, aim pitch, death fall.
 import * as THREE from 'three';
 import { Geo, PAL, rbox, limb, paletteMaterial, OUTFIT_COUNT } from './weapon-kit';
-import { design } from './weapon-models';
+import { design, DESIGN_COUNT } from './weapon-models';
 
 // ------------------------------------------------------------------ skeleton
 const B = { hips: 0, spine: 1, chest: 2, head: 3, thighL: 4, shinL: 5, footL: 6, thighR: 7, shinR: 8, footR: 9, uArmL: 10, fArmL: 11, uArmR: 12, fArmR: 13, gun: 14 } as const;
@@ -26,7 +26,7 @@ function restWorld(): THREE.Vector3[] {
 
 // ------------------------------------------------------------------ shared assets (lazy)
 interface Shared { body: Geo; geos: (THREE.BufferGeometry | undefined)[]; mats: THREE.Material[]; inverses: THREE.Matrix4[]; weap: WeapInfo[] }
-interface WeapInfo { grip: THREE.Vector3; support: THREE.Vector3; muzzle: THREE.Vector3; gunPos: THREE.Vector3; pistol: boolean }
+interface WeapInfo { grip: THREE.Vector3; support: THREE.Vector3; muzzle: THREE.Vector3; gunPos: THREE.Vector3 }
 let S: Shared | null = null;
 function shared(): Shared {
   if (S) return S;
@@ -89,12 +89,12 @@ function shared(): Shared {
   // inverse bind matrices from the rest pose (bones are translation-only at rest)
   const inverses = W.map((p) => new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
   const weap: WeapInfo[] = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < DESIGN_COUNT; i++) {
     const d = design(i); d.body.build().dispose(); d.glass.build().dispose(); d.mag.build().dispose(); d.mov.build().dispose(); d.stk.build().dispose();
-    const grip = d.handR.q.clone(), pistol = d.id === 'pistol';
-    // put the butt in the shoulder pocket; the pistol is held out at arm's length
-    const gunPos = pistol ? new THREE.Vector3(0.05, -0.03, -0.44) : new THREE.Vector3(0.11, 0.02 + (grip.y - d.stock.y), 0.03 - (d.stock.z - grip.z));
-    weap.push({ grip, support: d.handL.q.clone().sub(grip).addScaledVector(d.handL.palm, -0.03), muzzle: d.muzzle.clone().sub(grip), gunPos, pistol });
+    const grip = d.handR.q.clone();
+    // put the butt in the shoulder pocket
+    const gunPos = new THREE.Vector3(0.11, 0.02 + (grip.y - d.stock.y), 0.03 - (d.stock.z - grip.z));
+    weap.push({ grip, support: d.handL.q.clone().sub(grip).addScaledVector(d.handL.palm, -0.03), muzzle: d.muzzle.clone().sub(grip), gunPos });
   }
   return (S = { body: g, geos: [], mats: [] as THREE.Material[], inverses, weap });
 }
@@ -147,9 +147,9 @@ export class Character {
     this.update(0, 0, 0, true, 0);
   }
 
-  /** Weapon held (0 ar, 1 smg, 2 sniper, 3 shotgun, 4 pistol). */
+  /** Weapon held (0 ar, 1 smg, 2 sniper, 3 shotgun; anything else shows the rifle). */
   setWeapon(w: number) {
-    w = Math.max(0, Math.min(4, w | 0)); this.w = w;
+    w |= 0; if (w < 0 || w >= DESIGN_COUNT) w = 0; this.w = w;
     this.mesh.geometry = geometryFor(w);
     this.muzzle.position.copy(shared().weap[w].muzzle);
   }

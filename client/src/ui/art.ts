@@ -2,6 +2,7 @@
 // weapon silhouettes and a small stroke icon set for the menus.
 import { GLYPHS, layout, fitSpacing } from './glyphs';
 import type { MapDef } from '../../../shared/maps';
+import { WEAPON_PATHS } from './weapon-icons';
 
 const hex = (n: number) => '#' + (n >>> 0).toString(16).padStart(6, '0').slice(-6);
 function mix(a: number, b: number, t: number) {
@@ -102,13 +103,7 @@ export function mapArt(m: MapDef, cls = 'mapart') {
   <rect width="320" height="180" fill="url(#${id}v)"/></svg>`;
 }
 
-const WICONS: Record<string, string> = {
-  ar: 'M6 15h16l5-3h38l3-3h10l2 3h18v3h16v4H98v3H76l-3 2h-6l2 11h-8l-3-11h-8l-1 7h-7l1-7H30l-8 6H10l3-8H6z',
-  smg: 'M18 14h44l3-3h8l2 3h16v5H72l-3 3h-3l2 13h-7l-3-13h-8l-2 9h-7l2-9H26l-6 5h-6l3-7h-3z',
-  sniper: 'M2 17h12l5-2h26v-4h4V8h22v3h4v4h6l2 2h35v3H83v3H58l-3 2h-4l-1 7h-7l1-7H32l-11 8H10l6-9H2z',
-  shotgun: 'M4 16h16l6-3h36l2 2h52v4H64v2h30v4H62l-2-1H40l-2 8h-8l1-8H26l-10 7H7l5-9H4z',
-  pistol: 'M34 12h50l3 3v5H58l-2 2h-6l-6 15h-9l5-16h-6z',
-};
+const WICONS = WEAPON_PATHS;
 /** Original side-view weapon silhouette (muzzle to the right), viewBox 0 0 120 40. */
 export const weaponIcon = (id: string, cls = 'wic') => `<svg class="${cls}" viewBox="0 0 120 40" aria-hidden="true" dir="ltr"><path d="${WICONS[id] ?? WICONS.ar}"/></svg>`;
 

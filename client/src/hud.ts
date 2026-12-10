@@ -8,6 +8,7 @@ import { WEAPONS } from '../../shared/weapons';
 import { TDM, TEAMS, CLASSES, ALLY_COLOR, ENEMY_COLOR } from '../../shared/tdm';
 import { tr, isAr } from './i18n';
 import { FPS_CAPS, type Settings } from './game-api';
+import { WEAPON_PATHS } from './ui/weapon-icons';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const mmss = (s: number) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -15,13 +16,7 @@ export const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' i
 export const teamName = (t: number) => TEAMS[t]?.[isAr() ? 'ar' : 'en'] ?? '?';
 
 // original weapon silhouettes (side view), viewBox 0 0 120 40
-const ICONS: Record<string, string> = {
-  ar: 'M4 16h18l4-3h46l2 2h26v2h14v4h-14v3H74l-3 3h-8l3 10h-9l-4-10h-9l-2 9h-9l1-9H26l-8 7H8l4-9H4z',
-  smg: 'M14 14h50l2 3h24v5H66l-2 2h-4l2 12h-8l-3-12h-9l-2 8h-8l1-8H22l-6 6h-6l2-8h-2z',
-  sniper: 'M2 18h10l6-2h34v-5h20v5h4l2 2h40v3H78v3H52l-2 6h-7l-3-6H30l-10 8H8l6-9H2z',
-  shotgun: 'M4 17h14l6-3h34l2 2h52v3H60v3H90v4H58l-2-1H38l-2 8h-8l1-8H24l-9 7H6l5-9H4z',
-  pistol: 'M30 12h52l3 3v6H52l-3 2h-4l-6 15h-9l5-16h-5z',
-};
+const ICONS = WEAPON_PATHS;
 export const icon = (id: string, cls = '') => `<svg class="wicon ${cls}" viewBox="0 0 120 40"><path d="${ICONS[id] ?? ICONS.ar}"/></svg>`;
 const G: Record<string, string> = {
   bullet: '<path fill="currentColor" stroke="none" d="M10 3c1.2 0 2 2.2 2 5v1h-4V8c0-2.8.8-5 2-5zM8 10h4v9H8zM7.5 20h5v1.6h-5z"/><path fill="currentColor" stroke="none" d="M15 6c1 0 1.7 1.8 1.7 4.2v.8h-3.4v-.8C13.3 7.8 14 6 15 6zM13.3 12h3.4v7.5h-3.4zM13 20.3h4v1.3h-4z" opacity=".55"/>',

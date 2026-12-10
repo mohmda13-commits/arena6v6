@@ -22,8 +22,7 @@ export interface VMState {
 
 /**
  * Standalone, detailed weapon model (no hands) for menus / loadout showcases.
- * Centred at the origin, barrel toward -Z, ~1 unit long for rifles (all weapons share one scale, so the
- * pistol is ~0.3). Children: 'body' (opaque, palette material) and optionally 'glass' (sight lenses).
+ * Centred at the origin, barrel toward -Z, ~1 unit long for the rifle (all weapons share one scale). Children: 'body' (opaque, palette material) and optionally 'glass' (sight lenses).
  * Metal looks best with an environment map: `scene.environment = model.userData.envMap` (shared texture).
  * Dispose: model.traverse(o => { if ((o as THREE.Mesh).isMesh) { (o as THREE.Mesh).geometry.dispose(); ((o as THREE.Mesh).material as THREE.Material).dispose(); } });
  * Geometry and materials are owned by the model; textures are shared caches (do not dispose them).
@@ -45,11 +44,10 @@ interface Feel {
 }
 const RIFLE_SPRINT: Feel['sprint'] = [-0.025, -0.028, 0.025, -0.3, 0.42, 0.55];
 const FEEL: Feel[] = [
-  { hip: [0.072, -0.038, -0.235], hipRot: [0.0, 0.06, -0.02], ads: 0.22, scale: 0.5, weight: 1, rec: [0.03, 0.055, 0.014, 0.035], k: 330, flash: 0.26, sprint: RIFLE_SPRINT },
-  { hip: [0.076, -0.052, -0.21], hipRot: [0.0, 0.06, -0.02], ads: 0.215, scale: 0.5, weight: 0.8, rec: [0.017, 0.03, 0.012, 0.025], k: 470, flash: 0.1, sup: true, sprint: RIFLE_SPRINT },
-  { hip: [0.08, -0.042, -0.22], hipRot: [0.0, 0.06, -0.02], ads: 0.14, scale: 0.5, weight: 1.55, rec: [0.075, 0.17, 0.02, 0.07], k: 150, flash: 0.5, sprint: RIFLE_SPRINT },
-  { hip: [0.08, -0.05, -0.22], hipRot: [0.0, 0.06, -0.02], ads: 0.22, scale: 0.5, weight: 1.3, rec: [0.07, 0.15, 0.022, 0.08], k: 170, flash: 0.46, sprint: RIFLE_SPRINT },
-  { hip: [0.062, -0.052, -0.245], hipRot: [0.02, 0.05, 0.0], ads: 0.25, scale: 0.6, weight: 0.6, rec: [0.03, 0.14, 0.016, 0.045], k: 270, flash: 0.17, sprint: [-0.03, -0.05, 0.03, -0.55, 0.25, 0.3] },
+  { hip: [0.074, -0.044, -0.255], hipRot: [0.0, 0.06, -0.02], ads: 0.12, scale: 0.5, weight: 1, rec: [0.03, 0.055, 0.014, 0.035], k: 330, flash: 0.26, sprint: RIFLE_SPRINT },
+  { hip: [0.076, -0.052, -0.225], hipRot: [0.0, 0.06, -0.02], ads: 0.085, scale: 0.5, weight: 0.8, rec: [0.017, 0.03, 0.012, 0.025], k: 470, flash: 0.16, sprint: RIFLE_SPRINT },
+  { hip: [0.08, -0.046, -0.24], hipRot: [0.0, 0.06, -0.02], ads: 0.14, scale: 0.5, weight: 1.55, rec: [0.075, 0.17, 0.02, 0.07], k: 150, flash: 0.5, sprint: RIFLE_SPRINT },
+  { hip: [0.08, -0.052, -0.24], hipRot: [0.0, 0.06, -0.02], ads: 0.1, scale: 0.5, weight: 1.3, rec: [0.07, 0.15, 0.022, 0.08], k: 170, flash: 0.46, sprint: RIFLE_SPRINT },
 ];
 
 type Key = number[]; // [k, px, py, pz, rx, ry, rz]
@@ -57,7 +55,7 @@ interface Model {
   idx: number; d: WeaponDesign; feel: Feel;
   g: THREE.Group; mag: THREE.Group; mov: THREE.Group; stk: THREE.Group; armL: THREE.Group; armR: THREE.Group;
   wristL: THREE.Vector3; wristR: THREE.Vector3; muzzle: THREE.Object3D; eject: THREE.Object3D;
-  keysGun: Key[]; keysL: Key[]; keysR: Key[]; magAttach: [number, number]; magRef: number; magHide: [number, number];
+  keysGun: Key[]; keysL: Key[]; keysR: Key[]; magAttach: [number, number];
 }
 
 const sm = (a: number, b: number, k: number) => { const t = Math.min(1, Math.max(0, (k - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -76,6 +74,10 @@ const K = (k: number, p: THREE.Vector3 | number[], r: number[] = [0, 0, 0]): Key
   return [k, v[0], v[1], v[2], r[0], r[1], r[2]];
 };
 const add = (a: THREE.Vector3, x: number, y: number, z: number) => [a.x + x, a.y + y, a.z + z];
+/** Arm offset (it rotates about the wrist) that puts grip point q on `target` under Euler `rot`. */
+const reach = (q: THREE.Vector3, wrist: THREE.Vector3, target: THREE.Vector3, rot: number[]) =>
+  target.clone().sub(q.clone().sub(wrist).applyEuler(new THREE.Euler(rot[0], rot[1], rot[2])).add(wrist)).toArray();
+const HANDLE_AR: [number[], number[]] = [[0.1, 0.0, 0.7], [0.0, -0.04, 0.0]]; // AR charging-handle grab: [rotation, grip offset]
 
 const SHELLS = 16;
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _m = new THREE.Matrix4();
@@ -98,7 +100,7 @@ export class Viewmodel {
   private rc = new Float32Array(8); private sw = new Float32Array(4); private landX = 0; private landV = 0;
   private bob = 0; private bobAmp = 0; private runAmp = 0; private airT = 0;
   private reloadT = 0; private reloadDur = 1; private switchT = 0;
-  private boltT = -1; private pumpT = -1; private slideT = 0; private ejected = false;
+  private boltT = -1; private pumpT = -1; private ejected = false;
   // shells (pooled instanced mesh, camera space)
   private shells: THREE.InstancedMesh; private sh = Array.from({ length: SHELLS }, () => ({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), w: new THREE.Vector3(), t: 0 }));
   private shI = 0;
@@ -142,7 +144,7 @@ export class Viewmodel {
     else { mag.position.copy(d.magPivot); g.add(mag); }
     const muzzle = new THREE.Object3D(); muzzle.position.copy(d.muzzle); g.add(muzzle);
     const eject = new THREE.Object3D(); eject.position.copy(d.eject); g.add(eject);
-    const m: Model = { idx, d, feel, g, mag, mov, stk, armL: L.grp, armR: R.grp, wristL: L.wrist, wristR: R.wrist, muzzle, eject, keysGun: [], keysL: [], keysR: [], magAttach: [0, 0], magRef: 0, magHide: [2, 2] };
+    const m: Model = { idx, d, feel, g, mag, mov, stk, armL: L.grp, armR: R.grp, wristL: L.wrist, wristR: R.wrist, muzzle, eject, keysGun: [], keysL: [], keysR: [], magAttach: [0, 0] };
     this.reloadKeys(m);
     return m;
   }
@@ -152,8 +154,10 @@ export class Viewmodel {
     const d = m.d, qL = d.handL.q, gb = _v.copy(d.magGrab).sub(qL).clone(), hd = _v.copy(d.handleGrab).sub(qL).clone();
     const zero = [0, 0, 0];
     if (d.id === 'ar' || d.id === 'smg') {
-      const handleRot = d.id === 'ar' ? [0.25, 0.1, -0.45] : [0.1, 0.25, -0.35];
-      const hd2 = add(hd, 0, d.id === 'ar' ? 0.03 : 0.0, 0);
+      const handleRot = d.id === 'ar' ? HANDLE_AR[0] : [0.1, 0.25, -0.35];
+      // the arm pivots at the wrist; the AR's handle is on the right, so the left hand reaches under the
+      // receiver and hooks it (palm rolled towards the gun): solve the offset that lands the grip point there
+      const hd2 = d.id === 'ar' ? reach(qL, m.wristL, _v2.copy(d.handleGrab).add(_s.fromArray(HANDLE_AR[1])), handleRot) : add(hd, 0, 0, 0);
       const rp = [-0.045, 0.04, -0.045], rr = [0.1, 0.06, -0.55], hp = d.id === 'ar' ? [-0.02, -0.025, -0.07] : [-0.035, 0.02, 0.0], hr = d.id === 'ar' ? [0.3, -0.05, 0.25] : [0.05, -0.1, 0.35];
       m.keysGun = [K(0, zero), K(0.1, rp, rr), K(0.62, rp, rr), K(0.66, [rp[0], rp[1] + 0.012, rp[2]], [rr[0] + 0.05, rr[1], rr[2] - 0.03]),
         K(0.7, rp, rr), K(0.78, hp, hr), K(0.9, hp, hr), K(1, zero)];
@@ -166,7 +170,7 @@ export class Viewmodel {
       m.keysL = [K(0, zero), K(0.22, zero), K(0.32, gb, [0, 0, 0.25]), K(0.4, add(gb, 0, -0.1, 0.02), [0.1, 0, 0.3]), K(0.48, add(gb, 0.03, -0.42, 0.14), [0.5, 0, 0.6]),
         K(0.53, add(gb, 0.03, -0.42, 0.14), [0.5, 0, 0.6]), K(0.62, add(gb, 0, -0.1, 0), [0.1, 0, 0.3]), K(0.68, gb, [0, 0, 0.25]), K(0.72, gb, [0, 0, 0.25]), K(0.84, zero), K(1, zero)];
       m.keysR = [K(0, zero)]; m.magAttach = [0.32, 0.68];
-    } else if (d.id === 'shotgun') {
+    } else { // shotgun: one shell per insert cycle
       const off = add(gb, 0.03, -0.32, 0.05), up = add(gb, 0, -0.035, 0.01), push = add(gb, 0, 0.012, 0), r0 = [0.15, 0, 0.35];
       m.keysGun = [K(0, zero), K(0.08, [-0.02, 0.0, 0.0], [0.16, 0.1, -0.62]), K(0.8, [-0.02, 0.0, 0.0], [0.18, 0.1, -0.66]), K(0.86, [0, -0.01, 0], [0.04, 0.04, -0.1]), K(1, zero)];
       m.keysL = [K(0, zero), K(0.08, off, r0)];
@@ -176,14 +180,6 @@ export class Viewmodel {
       }
       m.keysL.push(K(0.86, zero), K(1, zero));
       m.keysR = [K(0, zero)]; m.magAttach = [0, 0];
-    } else {
-      const off = add(gb, 0.04, -0.36, 0.08);
-      // slide is locked back on the empty mag; seat the new mag, support hand re-grips, thumb drops the slide release
-      m.keysGun = [K(0, zero), K(0.1, [-0.01, -0.005, 0.01], [0.22, 0.14, -0.36]), K(0.62, [-0.01, -0.01, 0.01], [0.24, 0.14, -0.4]), K(0.7, [0, -0.004, 0], [0.04, 0.02, -0.06]),
-        K(0.74, [0, -0.004, 0], [0.04, 0.02, -0.06]), K(0.78, [0, 0.004, 0.012], [0.14, 0, -0.04]), K(0.88, zero), K(1, zero)];
-      m.keysL = [K(0, zero), K(0.06, zero), K(0.2, off, [0.4, 0, 0.3]), K(0.32, off, [0.4, 0, 0.3]), K(0.46, add(gb, 0, -0.07, 0), [0.1, 0, 0.1]), K(0.56, gb), K(0.6, gb),
-        K(0.7, zero), K(1, zero)];
-      m.keysR = [K(0, zero)]; m.magAttach = [0.32, 0.56]; m.magRef = 0.56; m.magHide = [0.24, 0.32];
     }
   }
 
@@ -202,7 +198,7 @@ export class Viewmodel {
     this.cur = idx; this.pending = -1;
     const m = this.model; this.holder.add(m.g); this.holder.scale.setScalar(m.feel.scale);
     m.muzzle.add(this.flash, this.star);
-    this.boltT = this.pumpT = -1; this.slideT = 0; this.reloadT = 0;
+    this.boltT = this.pumpT = -1; this.reloadT = 0;
     this.applyParts(m, 0);
   }
 
@@ -220,7 +216,7 @@ export class Viewmodel {
     r[5] += f.rec[2] * w0 * (Math.random() * 2 - 1); r[7] += f.rec[3] * w0 * side * (0.5 + Math.random() * 0.5);
     if (id === 'sniper') { this.boltT = 0; this.ejected = false; }
     else if (id === 'shotgun') { this.pumpT = 0; this.ejected = false; }
-    else { if (id === 'pistol') this.slideT = 1; this.ejectShell(idx); }
+    else this.ejectShell();
     if (this.cur >= 0) { this.root.updateMatrixWorld(true); this.model.muzzle.getWorldPosition(this.light.position); }
   }
   reload(ms: number) { this.reloadT = this.reloadDur = Math.max(0.05, ms / 1000); this.boltT = this.pumpT = -1; }
@@ -229,9 +225,9 @@ export class Viewmodel {
   reloading() { return this.reloadT > 0; }
 
   // ---------------------------------------------------------------- shells
-  private ejectShell(idx: number) {
+  private ejectShell() {
     if (this.cur < 0) return;
-    const type = WEAPONS[idx]?.id === 'shotgun' ? 2 : (design0Shell[idx] ?? 0);
+    const type = this.model.d.shell;
     const s = this.sh[this.shI]; this.shI = (this.shI + 1) % SHELLS;
     this.root.updateMatrixWorld(true);
     this.model.eject.getWorldPosition(s.p);
@@ -256,7 +252,7 @@ export class Viewmodel {
     if (any) this.shells.instanceMatrix.needsUpdate = true;
   }
 
-  // ---------------------------------------------------------------- parts (mag, bolt/pump/slide/handle, hands)
+  // ---------------------------------------------------------------- parts (mag, bolt/pump/handle, hands)
   private applyParts(m: Model, k: number) {
     const d = m.d;
     m.mag.rotation.set(0, 0, 0); m.mov.rotation.set(0, 0, 0); m.mov.position.copy(d.movPivot);
@@ -293,14 +289,10 @@ export class Viewmodel {
       samplePath(m.keysGun, k, _gp, _gr); samplePath(m.keysL, k, _lp, _lr);
       if (k >= m.magAttach[0] && k <= m.magAttach[1]) {
         _v.set(m.keysL[0][1], 0, 0); // dummy to keep types simple
-        samplePath(m.keysL, m.magRef || m.magAttach[0], _v, _v2);
+        samplePath(m.keysL, m.magAttach[0], _v, _v2);
         m.mag.position.copy(d.magPivot).add(_lp).sub(_v); m.mag.rotation.set(_lr.x * 0.5, 0, (_lr.z - _v2.z) * 0.5);
       }
-      if (d.id === 'pistol') {
-        if (k > 0.06 && k < m.magHide[0]) { const t = sm(0.06, m.magHide[0], k); m.mag.position.y -= t * t * 0.3; m.mag.rotation.x = t * 0.4; }
-        m.mag.visible = !(k >= m.magHide[0] && k < m.magHide[1]);
-        m.mov.position.z += bump(0.03, 0.06, 0.735, 0.75, k) * 0.035;
-      } else if (d.id === 'ar' || d.id === 'smg') {
+      if (d.id === 'ar' || d.id === 'smg') {
         m.mov.position.z += bump(0.79, 0.86, 0.9, 0.92, k) * 0.07;
       } else if (d.id === 'sniper') {
         const lift = bump(0.12, 0.17, 0.77, 0.82, k), back = bump(0.17, 0.23, 0.7, 0.76, k);
@@ -323,7 +315,7 @@ export class Viewmodel {
       else if (u > 0) {
         this.boltPose(m, bump(0.14, 0.26, 0.64, 0.74, u), bump(0.26, 0.4, 0.5, 0.62, u), bump(0, 0.14, 0.8, 1, u));
         _gr.z += bump(0, 0.15, 0.8, 1, u) * 0.18; _gp.y -= bump(0, 0.15, 0.8, 1, u) * 0.008;
-        if (u > 0.4 && !this.ejected) { this.ejected = true; this.ejectShell(2); }
+        if (u > 0.4 && !this.ejected) { this.ejected = true; this.ejectShell(); }
       }
     }
     if (this.pumpT >= 0) {
@@ -333,10 +325,9 @@ export class Viewmodel {
       else if (u > 0) {
         const p = bump(0, 0.4, 0.55, 1, u) * 0.085;
         m.mov.position.z += p; _lp.z += p; _gr.z += p * 0.6; _gp.z += p * 0.12;
-        if (u > 0.42 && !this.ejected) { this.ejected = true; this.ejectShell(3); }
+        if (u > 0.42 && !this.ejected) { this.ejected = true; this.ejectShell(); }
       }
     }
-    if (this.slideT > 0) { this.slideT = Math.max(0, this.slideT - dt * 11); if (d.id === 'pistol') m.mov.position.z += Math.sin(this.slideT * Math.PI * 0.5) * 0.03; }
     m.armL.position.add(_lp); m.armL.rotation.set(_lr.x, _lr.y, _lr.z);
     m.armR.position.add(_rp); m.armR.rotation.set(_rr.x, _rr.y, _rr.z);
 
@@ -408,7 +399,6 @@ export class Viewmodel {
 }
 
 const Z_AXIS = new THREE.Vector3(0, 0, 1), KNOB_OFF = new THREE.Vector3(0.0, 0.004, 0.03);
-const design0Shell = [0, 1, 3, 2, 1];
 function easeOutBack(t: number) { const c1 = 1.5, c3 = c1 + 1; t = Math.min(1, Math.max(0, t)); return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); }
 
 function starTex(variant: number) {

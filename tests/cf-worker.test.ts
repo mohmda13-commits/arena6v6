@@ -91,6 +91,9 @@ async function main() {
     await sleep(300);
     const jr = joiner.keep.start.pl as any[][];
     ok(jr.length === 12 && jr.filter((r) => r[7] === 1).length === 10, `a person joining takes a bot's place (12 in the match, ${jr.filter((r) => r[7] === 1).length} bots)`);
+  } catch (e) {
+    console.log("--- wrangler log (tail) ---\n" + log.split("\n").filter((l) => !/workers\.cloudflare\.com|agent-proxy/.test(l)).slice(-40).join("\n"));
+    throw e;
   } finally {
     for (const c of all) c.close();
     wr.kill('SIGINT'); await sleep(500); if (!wr.killed) wr.kill('SIGKILL');

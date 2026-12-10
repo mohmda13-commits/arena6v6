@@ -65,7 +65,6 @@ const W_INFO: Record<string, { cls: [string, string]; desc: [string, string] }> 
   smg: { cls: ['رشاش خفيف', 'SMG'], desc: ['معدل إطلاق عالٍ وحركة سريعة، مثالي داخل المباني.', 'High fire rate and fast movement: made for fights indoors.'] },
   sniper: { cls: ['بندقية قنص', 'Sniper rifle'], desc: ['طلقة في الرأس قد تكفي من مسافة بعيدة. بطيئة بين الطلقات.', 'A headshot can end it from far away. Slow between shots.'] },
   shotgun: { cls: ['بندقية خرطوش', 'Shotgun'], desc: ['ثماني كريات في كل طلقة: مدمّرة في الممرات الضيقة.', 'Eight pellets per shot: devastating in tight corridors.'] },
-  pistol: { cls: ['مسدس', 'Pistol'], desc: ['خفيف وسريع التبديل، مفيد في أول المباراة وعند الطوارئ.', 'Light and quick to swap: handy early on and in emergencies.'] },
 };
 const MAP_EN: Record<string, string> = {
   souq: 'A compact old market quarter: three lanes of covered alleys, a courtyard with a fountain, rooftops and a caravan yard. Built for fast 6v6 fights.',
