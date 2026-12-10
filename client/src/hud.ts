@@ -42,10 +42,10 @@ const G: Record<string, string> = {
 };
 const svg = (k: string, cls = '') => `<svg class="gl ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${G[k]}</svg>`;
 
-export interface LobbyView { room: string; pub: boolean; st: string; left: number; host: number; me: number; myTeam: number; cls: number; pl: LobbyPlayer[]; min: number; max: number; ts: number; link: string }
+export interface LobbyView { room: string; pub: boolean; st: string; left: number; host: number; me: number; myTeam: number; cls: number; pl: LobbyPlayer[]; min: number; max: number; ts: number; link: string; bots: boolean }
 export interface DeathView { by: string; w: number; head: boolean; cause: number; killerHp: number; cls: number; kills: number; deaths: number }
-/** scoreboard row: [id, name, team, kills, deaths, assists, score, alive] */
-export type BoardRow = [number, string, number, number, number, number, number, boolean];
+/** scoreboard row: [id, name, team, kills, deaths, assists, score, alive, bot] */
+export type BoardRow = [number, string, number, number, number, number, number, boolean, boolean];
 export interface BoardView { me: number; myTeam: number; sc: [number, number]; lim: number; secs: number; rows: BoardRow[] }
 export interface EndView { win: number; myTeam: number; me: number; sc: [number, number]; rows: ResultRow[]; dur: number; mvp: number; why: string; lobbyIn: number }
 
@@ -75,7 +75,7 @@ function markup() {
 <div id="cmsg"></div>
 <div id="prot" class="hidden">${svg('shield')}<span>${tr('حماية الظهور', 'Spawn protection')}</span></div>
 <div id="vit"><div class="bar hp">${svg('heart', 'hi')}<i><b></b><u></u></i><em>100</em></div></div>
-<div id="wpn"><button class="slot" data-s="0"></button><button class="slot" data-s="1"></button></div>
+<div id="wpn"><button class="slot" data-s="0"></button></div>
 <div id="rel" class="hidden"></div>
 <div id="stance"></div>
 <div id="touch" class="hidden">
@@ -86,7 +86,6 @@ function markup() {
   <button id="tjump" class="tb">${svg('up')}</button>
   <button id="tcrouch" class="tb">${svg('down')}</button>
   <button id="treload" class="tb sm">${svg('reload')}</button>
-  <button id="tswap" class="tb sm">${svg('swap')}</button>
 </div>
 <div id="lobby" class="ovl hidden"></div>
 <div id="startcd" class="hidden"><small></small><b></b><p></p></div>
@@ -100,7 +99,7 @@ function markup() {
   <p class="note" id="pnote"></p>
   <div id="pset"></div>
   <p class="keys">${TOUCH ? tr('العصا يسارًا للحركة (ادفعها للأمام بالكامل للركض) • اسحب الشاشة للتصويب • اسحب زر الإطلاق للتصويب أثناء الإطلاق • زر الجدول أعلى اليمين لترتيب اللاعبين', 'Left stick to move (push fully forward to sprint) • drag the screen to aim • drag the fire button to aim while firing • the table button top right shows the scoreboard')
-    : tr('WASD حركة • Shift ركض • Space قفز • C انحناء/انزلاق • R تعبئة • 1/2/Q تبديل السلاح • Tab جدول اللاعبين • Esc القائمة', 'WASD move • Shift sprint • Space jump • C crouch/slide • R reload • 1/2/Q switch weapon • Tab scoreboard • Esc menu')}</p></div></div>
+    : tr('WASD حركة • Shift ركض • Space قفز • C انحناء/انزلاق • R تعبئة • Tab جدول اللاعبين • Esc القائمة', 'WASD move • Shift sprint • Space jump • C crouch/slide • R reload • Tab scoreboard • Esc menu')}</p></div></div>
 <div id="rotate">${svg('swap')}<span>${tr('أدر جهازك أفقيًا لتجربة أفضل', 'Turn your device sideways for the best experience')}</span></div>
 <div id="netbanner" class="hidden"></div>
 <div id="clickto" class="hidden">${tr('انقر للعب', 'Click to play')}</div>
@@ -122,6 +121,7 @@ export class Hud {
   onAgain: (() => void) | null = null;
   onMenu: (() => void) | null = null;
   onTeam: (() => void) | null = null;
+  onBots: (() => void) | null = null;
   onClass: ((c: number) => void) | null = null;
   onBoard: ((open: boolean) => void) | null = null;
   onRetry: (() => void) | null = null;
@@ -170,7 +170,7 @@ export class Hud {
       const a = b.dataset.act!;
       if (a === 'start') this.onStart?.(); else if (a === 'leave' || a === 'menu') this.onMenu?.(); else if (a === 'again') this.onAgain?.();
       else if (a === 'copy') this.copy(b.dataset.v || ''); else if (a === 'share') this.share(b.dataset.v || '');
-      else if (a === 'team') this.onTeam?.(); else if (a === 'cls') this.onClass?.(Number(b.dataset.c));
+      else if (a === 'team') this.onTeam?.(); else if (a === 'bots') this.onBots?.(); else if (a === 'cls') this.onClass?.(Number(b.dataset.c));
       else if (a === 'boardclose') this.onBoard?.(false);
       else if (a === 'retry') this.onRetry?.();
     }, o);
@@ -329,7 +329,7 @@ export class Hud {
     const rf = reloadFrac < 0 ? -1 : Math.round(reloadFrac * 40) / 40;
     if (this.changed('rf', rf)) { const bar = this.root.querySelector<HTMLElement>('.slot.on .rl i'); if (bar) bar.style.width = rf < 0 ? '0' : rf * 100 + '%'; }
     const s = sl[cur], mag = s ? s[1] : 0, reserve = s ? res[cur] : 0;
-    const txt = !s ? '' : reloadFrac >= 0 ? tr('إعادة تعبئة…', 'Reloading…') : mag === 0 ? (reserve > 0 ? (TOUCH ? tr('اضغط ⟳ للتعبئة', 'Tap ⟳ to reload') : tr('R  إعادة التعبئة', 'R  Reload')) : tr('نفدت الذخيرة — بدّل السلاح', 'Out of ammo — switch weapon')) : '';
+    const txt = !s ? '' : reloadFrac >= 0 ? tr('إعادة تعبئة…', 'Reloading…') : mag === 0 ? (reserve > 0 ? (TOUCH ? tr('اضغط ⟳ للتعبئة', 'Tap ⟳ to reload') : tr('R  إعادة التعبئة', 'R  Reload')) : tr('نفدت الذخيرة', 'Out of ammo')) : '';
     if (this.changed('rel', txt)) { const rel = this.$('rel'); rel.textContent = txt; rel.classList.toggle('hidden', !txt); }
   }
   stance(s: number) { if (!this.changed('st', s)) return; this.$('tcrouch').classList.toggle('on', s > 0); this.$('stance').textContent = s === 2 ? tr('انزلاق', 'Slide') : s === 1 ? tr('انحناء', 'Crouch') : ''; }
@@ -367,24 +367,25 @@ export class Hud {
       const ps = v.pl.filter((p) => p.tm === t);
       const li = Array.from({ length: v.ts }, (_, i) => {
         const p = ps[i];
-        return p ? `<li class="${p.id === v.me ? 'me' : ''}">${p.id === v.host && !v.pub ? svg('crown', 'cr') : svg('man')}<span dir="auto">${esc(p.name)}</span>${p.id === v.me ? `<em>${tr('أنت', 'you')}</em>` : ''}</li>` : `<li class="free">${tr('مكان شاغر', 'Open slot')}</li>`;
+        return p ? `<li class="${p.id === v.me ? 'me' : ''}">${p.id === v.host && !v.pub ? svg('crown', 'cr') : svg('man')}<span dir="auto">${esc(p.name)}</span>${p.id === v.me ? `<em>${tr('أنت', 'you')}</em>` : ''}</li>`
+          : v.bots ? `<li class="free bot">${svg('man')}<span>${tr('بوت (يُستبدل عند دخول لاعب)', 'Bot (replaced when a player joins)')}</span></li>` : `<li class="free">${tr('مكان شاغر', 'Open slot')}</li>`;
       }).join('');
       return `<div class="lteam ${t === v.myTeam ? 'mine' : 'other'}"><h4><b>${teamName(t)}</b><span>${ps.length}/${v.ts}</span></h4><ul class="lpl">${li}</ul></div>`;
     };
     let status: string;
     if (v.st === 'countdown') status = `<div class="cd"><small>${tr('تبدأ المباراة خلال', 'Match starts in')}</small><b>${v.left}</b></div>`;
-    else if (need > 0) status = `<div class="wait"><i class="spin"></i>${tr('بانتظار لاعب آخر على الأقل للبدء', 'Waiting for at least one more player')}</div>`;
+    else if (need > 0) status = `<div class="wait"><i class="spin"></i>${tr('بانتظار لاعب آخر على الأقل للبدء — أو شغّل البوتات', 'Waiting for at least one more player — or turn bots on')}</div>`;
     else if (v.pub) status = `<div class="wait"><i class="spin"></i>${tr('سيبدأ العد التنازلي تلقائيًا', 'Countdown starts automatically')}</div>`;
     else if (isHost) status = `<button class="btn-start" data-act="start">${tr('ابدأ المباراة', 'Start match')} <small>${n}/${v.max}</small></button>`;
     else status = `<div class="wait"><i class="spin"></i>${tr('بانتظار المضيف لبدء المباراة', 'Waiting for the host to start')}</div>`;
     el.innerHTML = `<div class="lcard">
-      <div class="lh"><div><small>${v.pub ? tr('مباراة عامة', 'Public match') : tr('غرفة خاصة', 'Private room')}</small><h2>ARENA 6v6</h2><p>${tr('قتال فرق', 'Team deathmatch')} • ${tr('السوق القديم', 'Old Souq')} • ${tr(`أول فريق يصل ${TDM.SCORE_LIMIT}`, `first to ${TDM.SCORE_LIMIT}`)}</p></div>
+      <div class="lh"><div><small>${v.pub ? tr('مباراة عامة', 'Public match') : tr('غرفة خاصة', 'Private room')}</small><h2>ARENA 6v6</h2><p>${tr('قتال فرق', 'Team deathmatch')} • ${tr('السوق القديم', 'Old Souq')} • ${tr(`أول فريق يصل ${TDM.SCORE_LIMIT}`, `first to ${TDM.SCORE_LIMIT}`)}${v.bots ? ` • ${tr('البوتات تكمل الفرق', 'bots fill the teams')}` : ''}</p></div>
         <div class="lcount"><b>${n}</b><span>/${v.max}</span></div></div>
       ${v.pub ? '' : `<div class="linv"><span>${tr('رمز الغرفة', 'Room code')}</span><b dir="ltr">${esc(v.room)}</b><input readonly dir="ltr" value="${esc(v.link)}"/><button data-act="copy" data-v="${esc(v.link)}">${tr('نسخ الرابط', 'Copy link')}</button>${'share' in navigator ? `<button data-act="share" data-v="${esc(v.link)}">${tr('مشاركة', 'Share')}</button>` : ''}</div>`}
       <div class="lteams scroll">${col(v.myTeam)}${col(1 - v.myTeam)}</div>
       ${status}
       ${classPick(v.cls, tr('عتادك', 'Your loadout'))}
-      <div class="lfoot"><button class="lswap" data-act="team">${svg('swapteam')}${tr('بدّل الفريق', 'Switch team')}</button><button class="lleave" data-act="leave">${tr('مغادرة', 'Leave')}</button></div></div>`;
+      <div class="lfoot"><button class="lswap" data-act="team">${svg('swapteam')}${tr('بدّل الفريق', 'Switch team')}</button>${isHost ? `<button class="lbots${v.bots ? ' on' : ''}" data-act="bots">${svg('man')}${v.bots ? tr('البوتات: تشغيل', 'Bots: on') : tr('البوتات: إيقاف', 'Bots: off')}</button>` : ''}<button class="lleave" data-act="leave">${tr('مغادرة', 'Leave')}</button></div></div>`;
   }
   /** big countdown during the start freeze: secs > 0, 0 = GO, null hides */
   startCount(secs: number | null, sub = '') {
@@ -423,7 +424,7 @@ export class Hud {
     const table = (t: number) => {
       const rows = v.rows.filter((r) => r[2] === t).sort((a, b) => b[6] - a[6] || b[3] - a[3]);
       return `<div class="bt ${t === v.myTeam ? 'mine' : 'other'}"><h4><b>${teamName(t)}</b><span>${v.sc[t]}</span></h4><table><tr><th></th><th>${tr('اللاعب', 'Player')}</th><th>${tr('ق', 'K')}</th><th>${tr('م', 'D')}</th><th>${tr('مس', 'A')}</th><th>${tr('نقاط', 'Score')}</th></tr>
-        ${rows.map((r, i) => `<tr class="${r[0] === v.me ? 'me' : ''}${r[7] ? '' : ' dead'}"><td>${i + 1}</td><td><span class="nm" dir="auto">${esc(r[1])}</span></td><td>${r[3]}</td><td>${r[4]}</td><td>${r[5]}</td><td>${r[6]}</td></tr>`).join('') || `<tr><td colspan="6" class="none">${tr('لا يوجد لاعبون', 'No players')}</td></tr>`}</table></div>`;
+        ${rows.map((r, i) => `<tr class="${r[0] === v.me ? 'me' : ''}${r[7] ? '' : ' dead'}"><td>${i + 1}</td><td><span class="nm" dir="auto">${esc(r[1])}${r[8] ? '<small class="btag">BOT</small>' : ''}</span></td><td>${r[3]}</td><td>${r[4]}</td><td>${r[5]}</td><td>${r[6]}</td></tr>`).join('') || `<tr><td colspan="6" class="none">${tr('لا يوجد لاعبون', 'No players')}</td></tr>`}</table></div>`;
     };
     el.innerHTML = `<div class="bh1"><b>${tr('جدول اللاعبين', 'Scoreboard')}</b><span>${tm}</span><button class="x" data-act="boardclose">✕</button></div>
       <div class="bcols scroll">${table(v.myTeam)}${table(1 - v.myTeam)}</div>`;
@@ -442,7 +443,7 @@ export class Hud {
     const table = (t: number) => {
       const rows = v.rows.filter((r) => r[2] === t);
       return `<div class="bt ${t === v.myTeam ? 'mine' : 'other'}"><h4><b>${teamName(t)}</b><span>${v.sc[t]}</span></h4><table><tr><th>${tr('اللاعب', 'Player')}</th><th>${tr('ق', 'K')}</th><th>${tr('م', 'D')}</th><th>${tr('مس', 'A')}</th><th>${tr('نقاط', 'Score')}</th><th>${tr('دقة', 'Acc')}</th></tr>
-        ${rows.map((r) => `<tr class="${r[0] === v.me ? 'me' : ''}"><td><span class="nm" dir="auto">${r[0] === v.mvp ? svg('crown', 'mv') : ''}${esc(r[1])}</span></td><td>${r[3]}</td><td>${r[4]}</td><td>${r[5]}</td><td>${r[6]}</td><td>${r[8]}%</td></tr>`).join('') || `<tr><td colspan="6" class="none">—</td></tr>`}</table></div>`;
+        ${rows.map((r) => `<tr class="${r[0] === v.me ? 'me' : ''}"><td><span class="nm" dir="auto">${r[0] === v.mvp ? svg('crown', 'mv') : ''}${esc(r[1])}${r[9] ? '<small class="btag">BOT</small>' : ''}</span></td><td>${r[3]}</td><td>${r[4]}</td><td>${r[5]}</td><td>${r[6]}</td><td>${r[8]}%</td></tr>`).join('') || `<tr><td colspan="6" class="none">—</td></tr>`}</table></div>`;
     };
     el.innerHTML = `<div class="endbg ${res}"></div><div class="ecard2 ${res}${wasHidden ? ' intro' : ''}">
       <div class="eh"><small>${why}</small><h1>${title}</h1>

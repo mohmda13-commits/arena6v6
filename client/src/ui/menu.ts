@@ -290,7 +290,7 @@ export class Menu {
       <div class="home-main">
         ${this.inviteHtml()}
         <div class="hero">
-          <small class="kick">${tr(`قتال فرق · ${TDM.TEAM_SIZE} ضد ${TDM.TEAM_SIZE} · لاعبون حقيقيون`, `TEAM DEATHMATCH · ${TDM.TEAM_SIZE}v${TDM.TEAM_SIZE} · REAL PLAYERS`)}</small>
+          <small class="kick">${tr(`قتال فرق · ${TDM.TEAM_SIZE} ضد ${TDM.TEAM_SIZE} · أونلاين + بوتات`, `TEAM DEATHMATCH · ${TDM.TEAM_SIZE}v${TDM.TEAM_SIZE} · ONLINE + BOTS`)}</small>
           <h1 class="hero-t">${tr(`أول فريق يصل ${TDM.SCORE_LIMIT} قتلة يفوز`, `First team to ${TDM.SCORE_LIMIT} kills wins`)}</h1>
           <p class="hero-d">${tr('فريقان من ستة لاعبين على خريطة السوق القديم: عودة سريعة بعد الموت، عتاد تختاره بنفسك، رادار عند سلسلة قتلات، وعشر دقائق من القتال المتواصل.', 'Two teams of six in the Old Souq: quick respawns, a loadout you pick, a radar sweep for kill streaks and ten minutes of non-stop fighting.')}</p>
         </div>
@@ -318,7 +318,7 @@ export class Menu {
       <div class="play-grid">
         <article class="pcard feat pc-pub">
           <div class="pc-h"><span class="tag">${tr('عام', 'PUBLIC')}</span><h3>${tr('قتال فرق 6 ضد 6', 'Team Deathmatch 6v6')}</h3></div>
-          <p>${tr(`ادخل المطابقة العامة مع لاعبين حقيقيين. تُوزَّع على الفريق الأقل عدداً، وتنضم فوراً إن كانت هناك مباراة جارية. تبدأ مباراة جديدة تلقائياً عند وجود ${TDM.MIN_PLAYERS} لاعبَين على الأقل.`, `Join public matchmaking with real players. You go to the smaller team and drop straight into a match in progress if there is one. A new match starts on its own once at least ${TDM.MIN_PLAYERS} players are in.`)}</p>
+          <p>${tr(`ادخل المطابقة العامة مع لاعبين حقيقيين، والبوتات تكمل الأماكن الفارغة (كل لاعب يدخل يأخذ مكان بوت). تنضم فوراً إن كانت هناك مباراة جارية، وإلا تبدأ مباراة جديدة خلال ${TDM.LOBBY_BOTS} ثوانٍ حتى لو كنت وحدك.`, `Join public matchmaking with real players; bots fill the empty slots (every player who joins takes a bot's place). You drop straight into a match in progress if there is one, otherwise a new match starts within ${TDM.LOBBY_BOTS} s even if you are alone.`)}</p>
           <ul class="facts">
             <li>${icon('users')}<span>${tr(`${num('6')} ضد ${num('6')}`, `${num('6v6')}`)}</span></li>
             <li>${icon('heart')}<span>${tr('عودة بعد الموت', 'Respawns')}</span></li>
@@ -374,7 +374,7 @@ export class Menu {
       </div>
       <section class="blk">
         <h3 class="blk-h">${icon('rifle')}<span>${tr('العتاد', 'Loadouts')}</span><small dir="ltr">LOADOUTS</small></h3>
-        <p class="blk-p">${tr('اختر عتادك في غرفة الانتظار أو أثناء انتظار العودة بعد الموت. كل عتاد يأتي مع مسدس احتياطي، وتمتلئ الذخيرة عند كل عودة.', 'Pick a loadout in the lobby or while you wait to respawn. Every loadout comes with a sidearm pistol, and ammo is refilled on every respawn.')}</p>
+        <p class="blk-p">${tr('اختر سلاحك في غرفة الانتظار أو أثناء انتظار العودة بعد الموت. في اللعبة أربعة أسلحة فقط، وتمتلئ الذخيرة عند كل عودة.', 'Pick your weapon in the lobby or while you wait to respawn. The game has exactly four weapons, and ammo is refilled on every respawn.')}</p>
         <div class="gear">
           ${CLASSES.map((c) => `<div class="gi" style="--rc:#ffb02e">${weaponIcon(WEAPONS[c.w].id)}<span><b>${tr(c.ar, c.en)}</b><small><bdi dir="ltr">${esc(WEAPONS[c.w].name)}</bdi> · ${tr(c.descAr, c.descEn)}</small></span></div>`).join('')}
         </div>
@@ -410,8 +410,8 @@ export class Menu {
   // ------------------------------------------------------------------ how to play
   private htmlHowto() {
     const flow: [string, string, string, string, string][] = [
-      ['users', 'الفرق', 'Teams', `فريقان حتى ${TDM.TEAM_SIZE} لاعبين لكل منهما. تُوزَّع على الفريق الأقل عدداً، ويمكنك التبديل في الانتظار.`, `Two teams of up to ${TDM.TEAM_SIZE}. You join the smaller team and can switch in the lobby.`],
-      ['rifle', 'اختر عتادك', 'Pick a loadout', 'هجوم أو اقتحام أو قنّاص أو مداهمة، مع مسدس احتياطي.', 'Assault, Rusher, Sniper or Breacher, plus a sidearm.'],
+      ['users', 'الفرق', 'Teams', `فريقان كل منهما ${TDM.TEAM_SIZE}. اللاعبون أولاً والبوتات تكمل الباقي. يمكنك تبديل الفريق في الانتظار، ومضيف الغرفة الخاصة يقدر يطفي البوتات.`, `Two teams of ${TDM.TEAM_SIZE}. Players first, bots fill the rest. You can switch team in the lobby, and a private room host can turn bots off.`],
+      ['rifle', 'اختر سلاحك', 'Pick a weapon', 'أربعة أسلحة: بندقية هجومية أو رشاش أو قنّاصة أو شوزن.', 'Four weapons: assault rifle, SMG, sniper rifle or shotgun.'],
       ['target', 'قاتل وعُد', 'Fight & respawn', `بعد الموت تعود خلال ${TDM.RESPAWN_MS / 1000} ثوانٍ في مكان آمن بعيداً عن الأعداء.`, `After a death you respawn in ${TDM.RESPAWN_MS / 1000} s at a safe spot away from enemies.`],
       ['crown', 'اربح للفريق', 'Win as a team', `أول فريق يصل ${TDM.SCORE_LIMIT} قتلة يفوز، أو الأعلى عند نهاية ${TDM.MATCH_MS / 60000} دقائق.`, `First team to ${TDM.SCORE_LIMIT} kills wins, or the leader after ${TDM.MATCH_MS / 60000} minutes.`],
     ];
@@ -435,13 +435,12 @@ export class Menu {
       [k('Space'), 'قفز', 'Jump'],
       [k('C'), 'انحناء / انزلاق أثناء الركض', 'Crouch / slide while sprinting'],
       [k('R'), 'إعادة التعبئة', 'Reload'],
-      [k('1') + k('2') + k('Q'), 'تبديل السلاح', 'Switch weapon'],
       [k('Tab'), 'جدول اللاعبين (اضغط مطولاً)', 'Scoreboard (hold)'],
       [k('Esc'), 'إيقاف مؤقت', 'Pause'],
     ];
     const touchBtns: [string, string, string][] = [
       ['target', 'إطلاق', 'Fire'], ['search', 'تصويب', 'Aim'], ['jump', 'قفز', 'Jump'], ['crouch', 'انحناء', 'Crouch'], ['reload', 'تعبئة', 'Reload'],
-      ['rifle', 'تبديل السلاح', 'Switch weapon'], ['users', 'جدول اللاعبين', 'Scoreboard'],
+      ['users', 'جدول اللاعبين', 'Scoreboard'],
     ];
     const kb = `<div class="ctrl">
       <h4>${icon('keyboard')}<span>${tr('لوحة المفاتيح والفأرة', 'Keyboard & mouse')}</span></h4>

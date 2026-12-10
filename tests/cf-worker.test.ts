@@ -40,9 +40,10 @@ async function main() {
     const cs = await clients(PORT, room, 4, 1, 'W'); all.push(...cs);
     ok(new Set(cs.map((c) => c.id)).size === 4, 'four separate WebSocket clients joined one Durable Object room');
     const other = await clients(PORT, `cf2-${uid()}`, 2, 1, 'V'); all.push(...other);
-    const st = await startPrivate(cs);
+    ok(cs[0].keep.lobby?.bots === true, 'a private room fills the teams with bots by default (the host can switch them off)');
+    const st = await startPrivate(cs, false);
     const team = (c: Client) => c.keep.start.tm as number;
-    ok(st.every((s) => s.pl.length === 4) && cs.filter((c) => team(c) === 0).length === 2, 'host started the match: countdown, 2 v 2 teams, start points, GO (real-time, no test hooks)');
+    ok(st.every((s) => s.pl.length === 4) && cs.filter((c) => team(c) === 0).length === 2, 'host switched bots off and started: countdown, 2 v 2 people only, start points, GO (real-time, no test hooks)');
     for (const c of cs) c.snapsSinceMark = 0;
     await sleep(2000);
     const rates = cs.map((c) => c.snapsSinceMark / 2);
@@ -75,6 +76,21 @@ async function main() {
     for (const c of [cs[0], cs[2], cs[3], back, late]) c.send({ t: 'again' });
     await lob;
     ok(true, 'play again returns the room to its lobby');
+
+    // ---- bots in the real Durable Object: one person + 11 bots, a second person takes a bot's place
+    const solo = await clients(PORT, `cfb-${uid()}`, 1, 1, 'S'); all.push(...solo);
+    const sst = await startPrivate(solo);
+    const botsIn = sst[0].pl.filter((r: any[]) => r[7] === 1);
+    ok(sst[0].pl.length === 12 && botsIn.length === 11, `one player starts a 6 v 6 match alone: 11 bots fill the teams (${sst[0].pl.length} in the roster)`);
+    const p0 = new Map<number, number[]>(); for (const q of solo[0].lastSnap!.p) p0.set(q[0], q);
+    await sleep(4000);
+    const movedB = solo[0].lastSnap!.p.filter((q: number[]) => { const a = p0.get(q[0]); return a && q[0] !== solo[0].id && Math.hypot(q[1] - a[1], q[3] - a[3]) > 2; }).length;
+    ok(solo[0].lastSnap!.p.length === 12 && movedB >= 8, `bots move around the map in the Durable Object (${movedB}/11 moved more than 2 m in 4 s)`);
+    const joiner = new Client(PORT, solo[0].room, 'Joiner', '', 1); await joiner.open(); all.push(joiner);
+    await joiner.any((m) => m.t === 'spawn', 5000, 'spawn');
+    await sleep(300);
+    const jr = joiner.keep.start.pl as any[][];
+    ok(jr.length === 12 && jr.filter((r) => r[7] === 1).length === 10, `a person joining takes a bot's place (12 in the match, ${jr.filter((r) => r[7] === 1).length} bots)`);
   } finally {
     for (const c of all) c.close();
     wr.kill('SIGINT'); await sleep(500); if (!wr.killed) wr.kill('SIGKILL');
