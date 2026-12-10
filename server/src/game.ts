@@ -12,7 +12,7 @@ import type { C2S, S2C, PState, Ev, RoomState, ResultRow, RosterEntry } from '..
 import { navFor, type NavGrid } from '../../shared/nav';
 import { BOT_NAMES, botClass, botThink, hearShot, newMind, resetMind, type BotCtx, type BotMind } from './bots';
 
-export const VERSION = '5.1.0';
+export const VERSION = '5.2.0';
 export interface Conn { send(s: string): void; close(): void }
 export interface GameOptions {
   map?: string;

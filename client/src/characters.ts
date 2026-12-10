@@ -1,21 +1,25 @@
-// Third-person soldiers: one rigidly-skinned mesh per soldier (body + held weapon merged = 1 draw call, plus the
-// name tag). Geometry (one per weapon) and materials (one per team) are built lazily and shared by every soldier.
+// Third-person players: one rigidly-skinned mesh per player (body + held weapon merged = 1 draw call, plus the
+// name tag). Geometry (one per weapon) and materials (one per outfit) are built lazily and shared by every player.
+// Look: a chunky, stylized "arena operator": big rounded helmet with a wraparound visor, broad armoured shoulders,
+// tapered chest armour, sturdy gloves and boots. Bright team colour on the big panels (helmet, shoulders, chest,
+// sleeves), charcoal for gloves, boots and straps, light neutral trims. Few, large, smooth parts (~4.9k triangles
+// for the body; the held gun adds 2-4k).
 // Pose is procedural: 2-bone IK legs (run cycle, crouch, slide), IK arms holding the weapon, aim pitch, death fall.
 import * as THREE from 'three';
-import { Geo, PAL, rbox, limb, paletteMaterial, OUTFIT_COUNT } from './weapon-kit';
+import { Geo, PAL, rbox, rsect, loft, crease, paletteMaterial, OUTFIT_COUNT, type P2 } from './weapon-kit';
 import { design, DESIGN_COUNT } from './weapon-models';
 
 // ------------------------------------------------------------------ skeleton
 const B = { hips: 0, spine: 1, chest: 2, head: 3, thighL: 4, shinL: 5, footL: 6, thighR: 7, shinR: 8, footR: 9, uArmL: 10, fArmL: 11, uArmR: 12, fArmR: 13, gun: 14 } as const;
+const L_THIGH = 0.4, L_SHIN = 0.4, L_UARM = 0.3, L_FARM = 0.29, HIP_Y = 0.9, HIP_X = 0.105, SH_X = 0.215, SH_Y = 0.07;
 // [parent, x, y, z] (local rest offsets; all rest rotations are identity)
 const BONES: [number, number, number, number][] = [
-  [-1, 0, 0.95, 0], [B.hips, 0, 0.12, 0], [B.spine, 0, 0.3, 0], [B.chest, 0, 0.16, 0],
-  [B.hips, -0.1, -0.04, 0], [B.thighL, 0, -0.43, 0], [B.shinL, 0, -0.42, 0],
-  [B.hips, 0.1, -0.04, 0], [B.thighR, 0, -0.43, 0], [B.shinR, 0, -0.42, 0],
-  [B.chest, -0.2, 0.06, 0], [B.uArmL, 0, -0.28, 0], [B.chest, 0.2, 0.06, 0], [B.uArmR, 0, -0.28, 0],
+  [-1, 0, 0.9, 0], [B.hips, 0, 0.14, 0], [B.spine, 0, 0.33, 0], [B.chest, 0, 0.16, 0],
+  [B.hips, -HIP_X, -0.04, 0], [B.thighL, 0, -L_THIGH, 0], [B.shinL, 0, -L_SHIN, 0],
+  [B.hips, HIP_X, -0.04, 0], [B.thighR, 0, -L_THIGH, 0], [B.shinR, 0, -L_SHIN, 0],
+  [B.chest, -SH_X, SH_Y, 0], [B.uArmL, 0, -L_UARM, 0], [B.chest, SH_X, SH_Y, 0], [B.uArmR, 0, -L_UARM, 0],
   [B.chest, 0.11, -0.06, -0.26],
 ];
-const L_THIGH = 0.43, L_SHIN = 0.42, L_UARM = 0.28, L_FARM = 0.27, HIP_Y = 0.95;
 const GUN_REST = new THREE.Vector3(0.11, 1.31, -0.26); // gun bone rest position (character space) = right-hand grip
 
 function restWorld(): THREE.Vector3[] {
@@ -23,6 +27,40 @@ function restWorld(): THREE.Vector3[] {
   BONES.forEach(([p, x, y, z], i) => { out[i] = new THREE.Vector3(x, y, z); if (p >= 0) out[i].add(out[p]); });
   return out;
 }
+
+// ------------------------------------------------------------------ shape helpers (character space: y up, front = -z)
+/** rbox takes a forward distance; characters are authored in plain z (back = +z). */
+const rb = (w: number, h: number, d: number, r: number, x: number, y: number, z: number, seg = 2) => rbox(w, h, d, r, x, y, -z, seg);
+/** Ellipsoid, or the slice of one between polar angles t0..t1 (from +y), rolled by `roll` about z. */
+const ell = (rx: number, ry: number, rz: number, x: number, y: number, z: number, ws = 12, hs = 8, t0 = 0, t1 = Math.PI, roll = 0) =>
+  new THREE.SphereGeometry(1, ws, hs, 0, Math.PI * 2, t0, t1 - t0).scale(rx, ry, rz).rotateZ(roll).translate(x, y, z);
+/** Vertical cylinder: radius rt at the top, rb at the bottom. */
+const vcy = (rt: number, rbot: number, h: number, x: number, y: number, z: number, seg = 12) => new THREE.CylinderGeometry(rt, rbot, h, seg).translate(x, y, z);
+/** Capsule between two points (2 cap rings: limbs are mostly buried in their neighbours at the ends). */
+const _ax = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _qq = new THREE.Quaternion();
+function cap(a: THREE.Vector3, b: THREE.Vector3, r: number, seg = 10) {
+  _ax.subVectors(b, a); const len = _ax.length();
+  return new THREE.CapsuleGeometry(r, Math.max(0.001, len), 2, seg).applyQuaternion(_qq.setFromUnitVectors(_up, _ax.normalize()))
+    .translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+}
+/** Tapered capsule from a (radius ra) to b (radius rb): a lathe with rounded ends, smooth shaded (~100 triangles). */
+function taper(a: THREE.Vector3, b: THREE.Vector3, ra: number, rb: number, seg = 10) {
+  _ax.subVectors(b, a); const len = _ax.length(), k = Math.SQRT1_2;
+  const prof = [[0.0001, -ra], [ra * k, -ra * k], [ra, 0], [rb, len], [rb * k, len + rb * k], [0.0001, len + rb]];
+  return new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), seg)
+    .applyQuaternion(_qq.setFromUnitVectors(_up, _ax.normalize())).translate(a.x, a.y, a.z);
+}
+/**
+ * Smooth vertical loft through rounded-rect sections [y, front width, depth, corner radius, back width?] centred on
+ * z = cz: tapered, soft-cornered armour and body shells in a handful of triangles. Flat caps top and bottom.
+ */
+function vloft(secs: [number, number, number, number, number?][], cz = 0, seg = 4) {
+  const s = secs.map(([y, w, d, r, wb]): [number, P2] => [y, rsect(w, d, r, r, 0, cz, seg, wb ?? w)]);
+  return loft(s).rotateX(Math.PI / 2); // loft runs along -z; this stands it up (section y -> z, back = +z)
+}
+/** Small chamfered box (28 triangles; for trims, straps and badges where a rounded box would be wasted). */
+const cbox = (w: number, h: number, d: number, c: number, x: number, y: number, z: number) =>
+  crease(vloft([[y - h / 2, w, d, c], [y + h / 2, w, d, c]], z, 2).translate(x, 0, 0), 0.5);
 
 // ------------------------------------------------------------------ shared assets (lazy)
 interface Shared { body: Geo; geos: (THREE.BufferGeometry | undefined)[]; mats: THREE.Material[]; inverses: THREE.Matrix4[]; weap: WeapInfo[] }
@@ -33,58 +71,66 @@ function shared(): Shared {
   const W = restWorld(), g = new Geo(10);
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const add = (geo: THREE.BufferGeometry, pal: number, bone: number) => g.add(geo, pal, undefined, bone);
-  // pelvis + belt
-  add(rb(0.34, 0.18, 0.22, 0.06, 0, 0.93, 0), PAL.pants, B.hips);
-  add(rb(0.36, 0.05, 0.24, 0.02, 0, 1.0, 0), PAL.strap, B.hips);
-  for (const x of [-0.16, 0.16]) add(rb(0.06, 0.09, 0.09, 0.015, x, 0.93, 0.02), PAL.webbing, B.hips);
-  add(rb(0.1, 0.1, 0.05, 0.015, 0.1, 0.92, 0.12), PAL.webbing, B.hips); // dump pouch
-  // torso, plate carrier, pouches
-  add(rb(0.3, 0.2, 0.19, 0.06, 0, 1.11, 0), PAL.sleeve, B.spine);
-  add(rb(0.38, 0.32, 0.22, 0.08, 0, 1.31, 0), PAL.sleeve, B.chest);
-  add(rb(0.41, 0.34, 0.27, 0.04, 0, 1.3, -0.005), PAL.vest, B.chest);
-  for (const x of [-0.1, 0, 0.1]) { add(rb(0.085, 0.11, 0.05, 0.012, x, 1.21, -0.15), PAL.webbing, B.chest); add(rb(0.087, 0.03, 0.054, 0.008, x, 1.265, -0.15), PAL.olive, B.chest); }
-  add(rb(0.17, 0.07, 0.04, 0.01, 0, 1.38, -0.145), PAL.webbing, B.chest);
-  add(rb(0.06, 0.045, 0.01, 0.004, -0.09, 1.39, -0.168), PAL.accent, B.chest); // chest team patch
-  for (const x of [-0.14, 0.14]) add(rb(0.08, 0.04, 0.29, 0.012, x, 1.47, 0), PAL.strap, B.chest);
-  for (const x of [-0.215, 0.215]) add(rb(0.05, 0.16, 0.12, 0.015, x, 1.24, 0.01), PAL.webbing, B.chest); // side pouches
-  // backpack + bedroll + antenna
-  add(rb(0.32, 0.38, 0.15, 0.04, 0, 1.3, 0.2), PAL.pack, B.chest);
-  add(rb(0.26, 0.14, 0.05, 0.02, 0, 1.2, 0.29), PAL.olive, B.chest);
-  add(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 10).rotateZ(Math.PI / 2).translate(0, 1.5, 0.22), PAL.olive, B.chest);
-  add(new THREE.CylinderGeometry(0.006, 0.006, 0.34, 5).translate(0.12, 1.66, 0.24), PAL.strap, B.chest);
-  add(rb(0.03, 0.03, 0.03, 0.01, 0.12, 1.83, 0.24), PAL.glow, B.chest);
-  // neck + head + helmet + goggles
-  add(new THREE.CylinderGeometry(0.07, 0.075, 0.1, 10).translate(0, 1.55, 0), PAL.mask, B.head);
-  add(new THREE.SphereGeometry(0.105, 14, 10).scale(1, 1.08, 1.05).translate(0, 1.645, 0), PAL.skin, B.head);
-  add(new THREE.SphereGeometry(0.108, 12, 6, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45).translate(0, 1.645, -0.004), PAL.mask, B.head); // lower face mask
-  add(new THREE.SphereGeometry(0.135, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 0.92, 1.08).translate(0, 1.67, 0.005), PAL.helmet, B.head);
-  add(new THREE.TorusGeometry(0.135, 0.008, 4, 24).rotateX(Math.PI / 2).scale(1, 1, 1.08).translate(0, 1.672, 0.005), PAL.strap, B.head);
-  add(rb(0.036, 0.045, 0.22, 0.01, 0, 1.772, 0.01), PAL.accent, B.head); // helmet team stripe
-  for (const x of [-0.128, 0.128]) { add(new THREE.CylinderGeometry(0.042, 0.042, 0.04, 12).rotateZ(Math.PI / 2).translate(x, 1.635, 0.005), PAL.strap, B.head); add(rb(0.018, 0.03, 0.12, 0.006, x * 1.04, 1.7, 0.01), PAL.gunmetal, B.head); }
-  add(rb(0.235, 0.036, 0.05, 0.015, 0, 1.642, -0.083), PAL.strap, B.head);
-  for (const x of [-0.045, 0.045]) add(rb(0.068, 0.04, 0.03, 0.012, x, 1.642, -0.106), PAL.glow, B.head);
-  add(rb(0.05, 0.035, 0.035, 0.008, 0, 1.775, -0.12), PAL.gunmetal, B.head); // NVG mount
-  // arms (rest: hanging down from the shoulders)
-  for (const [s, ua, fa] of [[-1, B.uArmL, B.fArmL], [1, B.uArmR, B.fArmR]] as const) {
-    const sh = W[ua], el = W[fa];
-    add(limb(sh, V(sh.x, sh.y - L_UARM + 0.02, 0), 0.06, 0.055, 10, true), PAL.sleeve, ua);
-    add(rb(0.075, 0.07, 0.1, 0.02, sh.x + s * 0.035, sh.y - 0.08, 0), PAL.accent, ua); // shoulder team patch
-    add(limb(V(el.x, el.y + 0.01, 0), V(el.x, el.y - L_FARM + 0.07, 0), 0.052, 0.045, 10, true), PAL.sleeve, fa);
-    add(new THREE.CylinderGeometry(0.048, 0.05, 0.05, 10).translate(el.x, el.y - L_FARM + 0.07, 0), PAL.glove, fa);
-    add(rb(0.05, 0.1, 0.09, 0.022, el.x, el.y - L_FARM + 0.005, 0), PAL.glove, fa);
-    add(rb(0.06, 0.06, 0.07, 0.015, el.x, el.y - 0.01, 0.02), PAL.pads, fa); // elbow pad
+  const PI = Math.PI;
+
+  // ---- hips: shorts, belt + buckle, hip pouches
+  add(vloft([[0.77, 0.22, 0.17, 0.07], [0.85, 0.345, 0.24, 0.1], [0.97, 0.37, 0.25, 0.1]]), PAL.pants, B.hips);
+  add(vloft([[0.95, 0.395, 0.28, 0.11], [1.025, 0.395, 0.28, 0.11]]), PAL.strap, B.hips);
+  add(cbox(0.1, 0.058, 0.03, 0.012, 0, 0.988, -0.142), PAL.white, B.hips);
+  for (const s of [-1, 1]) add(rb(0.075, 0.105, 0.12, 0.03, s * 0.205, 0.92, 0.035, 1), PAL.webbing, B.hips);
+  // ---- waist (jumpsuit between belt and chest armour)
+  add(vloft([[1.0, 0.34, 0.225, 0.09], [1.1, 0.34, 0.22, 0.09], [1.18, 0.38, 0.24, 0.1]]), PAL.pants, B.spine);
+  // ---- chest armour: tapered two-tone shell, wide at the chest, light collar, pack straps, accent bars
+  add(vloft([[1.11, 0.37, 0.255, 0.09], [1.19, 0.435, 0.287, 0.11], [1.235, 0.46, 0.298, 0.115]], 0.005), PAL.sleeveDark, B.chest);
+  add(vloft([[1.235, 0.46, 0.298, 0.115], [1.33, 0.5, 0.315, 0.125], [1.43, 0.49, 0.3, 0.125], [1.5, 0.39, 0.24, 0.1]], 0.005), PAL.vest, B.chest);
+  add(vcy(0.105, 0.13, 0.055, 0, 1.52, 0.005, 14), PAL.pads, B.chest);
+  for (const s of [-1, 1]) add(cbox(0.055, 0.2, 0.03, 0.01, s * 0.13, 1.405, -0.152), PAL.strap, B.chest);
+  for (const s of [-1, 1]) add(cbox(0.085, 0.03, 0.02, 0.008, s * 0.034, 1.28, -0.158), PAL.accent, B.chest);
+  // pauldrons: big domes over the shoulder joints (the arm swings out underneath)
+  for (const s of [-1, 1]) add(ell(0.108, 0.09, 0.122, s * 0.245, 1.455, 0.0, 12, 6, 0, PI * 0.62, -s * 0.3), PAL.helmet, B.chest);
+  // compact back pack + lid + glow strip
+  add(vloft([[1.15, 0.29, 0.12, 0.045], [1.4, 0.3, 0.125, 0.05]], 0.2), PAL.pack, B.chest);
+  add(rb(0.31, 0.06, 0.135, 0.025, 0, 1.42, 0.2, 1), PAL.webbing, B.chest);
+  add(cbox(0.075, 0.2, 0.014, 0.012, 0, 1.27, 0.262), PAL.webbing, B.chest);
+  add(cbox(0.03, 0.16, 0.012, 0.005, 0, 1.27, 0.268), PAL.glow, B.chest);
+
+  // ---- head: gaiter, face, rounded helmet (tilted up at the front, neck guard) with a crest, wraparound visor, ear cups
+  const HC = 1.665; // head centre height
+  add(vcy(0.072, 0.085, 0.1, 0, 1.555, 0.005, 10), PAL.webbing, B.head);
+  add(ell(0.114, 0.124, 0.118, 0, HC - 0.008, -0.005, 12, 9), PAL.skin, B.head);
+  const prof = [[0.162, -0.022], [0.166, 0.012], [0.161, 0.05], [0.145, 0.087], [0.117, 0.118], [0.08, 0.141], [0.038, 0.153], [0.001, 0.156]];
+  add(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 18).scale(0.97, 1, 1.07).rotateX(0.13).translate(0, HC + 0.014, 0.008), PAL.helmet, B.head);
+  add(new THREE.TorusGeometry(0.159, 0.018, 5, 10, 1.7).rotateZ(PI / 2 - 0.85).rotateY(PI / 2).scale(1, 1, 1.07).rotateX(0.13).translate(0, HC + 0.014, 0.008), PAL.white, B.head);
+  add(new THREE.SphereGeometry(0.164, 14, 3, PI / 2 - 1.55, 3.1, PI * 0.46, PI * 0.25).scale(0.97, 1, 1.07).translate(0, HC + 0.01, 0.012), PAL.helmet, B.head); // neck guard
+  add(new THREE.SphereGeometry(0.137, 14, 3, PI * 1.5 - 1.15, 2.3, PI * 0.38, PI * 0.24).scale(1, 1, 1.07).translate(0, HC - 0.01, -0.01), PAL.mask, B.head);
+  add(new THREE.TorusGeometry(0.138, 0.005, 3, 14, 2.2).rotateZ(-PI / 2 - 1.1).rotateX(PI / 2).scale(1, 1, 1.07).translate(0, HC - 0.06, -0.01), PAL.glow, B.head);
+  for (const s of [-1, 1]) {
+    add(vcy(0.052, 0.052, 0.05, 0, 0, 0, 12).rotateZ(PI / 2).translate(s * 0.137, HC - 0.015, 0.005), PAL.webbing, B.head);
+    add(vcy(0.032, 0.032, 0.014, 0, 0, 0, 10).rotateZ(PI / 2).translate(s * 0.166, HC - 0.015, 0.005), PAL.accent, B.head);
   }
-  // legs
-  for (const [s, th, sn, ft] of [[-1, B.thighL, B.shinL, B.footL], [1, B.thighR, B.shinR, B.footR]] as const) {
-    const h = W[th], k = W[sn], a = W[ft];
-    add(limb(V(h.x, h.y + 0.02, 0), V(h.x, k.y + 0.03, 0), 0.085, 0.07, 10, true), PAL.pants, th);
-    add(rb(0.04, 0.13, 0.11, 0.015, h.x + s * 0.085, h.y - 0.2, -0.005), PAL.webbing, th); // cargo pocket
-    add(limb(V(k.x, k.y + 0.02, 0), V(a.x, a.y + 0.07, 0), 0.068, 0.058, 10, true), PAL.pants, sn);
-    add(rb(0.11, 0.13, 0.07, 0.03, k.x, k.y - 0.01, -0.06), PAL.pads, sn); // knee pad
-    add(rb(0.06, 0.05, 0.02, 0.008, k.x, k.y - 0.01, -0.095), PAL.accent, sn);
-    add(new THREE.CylinderGeometry(0.066, 0.07, 0.11, 10).translate(a.x, a.y + 0.03, 0), PAL.boots, ft);
-    add(rb(0.12, 0.09, 0.27, 0.035, a.x, a.y - 0.015, -0.05), PAL.boots, ft);
-    add(rb(0.125, 0.025, 0.28, 0.01, a.x, a.y - 0.055, -0.05), PAL.rubber, ft);
+
+  // ---- arms (rest: hanging down from the shoulders): sleeve, team armband, elbow pad, bracer, chunky glove
+  for (const [s, ua, fa] of [[-1, B.uArmL, B.fArmL], [1, B.uArmR, B.fArmR]] as const) {
+    const sh = W[ua], el = W[fa], x = sh.x, wr = el.y - L_FARM;
+    add(taper(V(x, sh.y - 0.01, 0), V(x, el.y + 0.02, 0), 0.078, 0.066), PAL.sleeve, ua);
+    add(vcy(0.08, 0.08, 0.035, x, sh.y - 0.175, 0, 10), PAL.accent, ua);
+    add(ell(0.058, 0.058, 0.052, x, el.y, 0.028, 8, 5), PAL.pads, fa);
+    add(taper(V(x, el.y, 0), V(x, wr + 0.05, 0), 0.064, 0.058), PAL.sleeve, fa);
+    add(vcy(0.077, 0.07, 0.12, x, wr + 0.1, 0, 10), PAL.sleeveDark, fa);
+    add(vcy(0.065, 0.06, 0.04, x, wr + 0.03, 0, 10), PAL.gloveLeather, fa);
+    add(rb(0.088, 0.13, 0.118, 0.04, x, wr - 0.035, -0.005, 1), PAL.glove, fa);
+    add(cbox(0.03, 0.07, 0.09, 0.01, x + s * 0.04, wr - 0.045, -0.005), PAL.gloveLeather, fa);
+    add(cap(V(x - s * 0.012, wr - 0.005, -0.058), V(x - s * 0.016, wr - 0.07, -0.07), 0.024, 6), PAL.glove, fa);
+  }
+  // ---- legs: trousers, light knee pads, chunky boots with a light sole
+  for (const [, th, sn, ft] of [[-1, B.thighL, B.shinL, B.footL], [1, B.thighR, B.shinR, B.footR]] as const) {
+    const h = W[th], k = W[sn], a = W[ft], x = h.x;
+    add(taper(V(x, h.y + 0.03, 0), V(x, k.y + 0.03, 0), 0.108, 0.088), PAL.pants, th);
+    add(taper(V(x, k.y, 0), V(x, a.y + 0.12, 0), 0.088, 0.076), PAL.pants, sn);
+    add(ell(0.082, 0.085, 0.062, x, k.y - 0.012, -0.05, 10, 6), PAL.pads, sn); // knee pad: an oval shell half sunk into the leg
+    add(vcy(0.093, 0.096, 0.13, x, a.y + 0.105, 0.005, 12), PAL.boots, sn); // boot cuff follows the shin (no poke-through)
+    add(rb(0.15, 0.1, 0.3, 0.048, x, 0.077, -0.045), PAL.boots, ft);
+    add(cbox(0.158, 0.036, 0.305, 0.014, x, 0.018, -0.045), PAL.white, ft);
   }
   // inverse bind matrices from the rest pose (bones are translation-only at rest)
   const inverses = W.map((p) => new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
@@ -116,8 +162,6 @@ function geometryFor(w: number) {
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), DOWN = new THREE.Vector3(0, -1, 0);
 const POLE_R = new THREE.Vector3(0.8, -1, 0.5).normalize(), POLE_L = new THREE.Vector3(-0.9, -1, 0.1).normalize();
-/** rbox takes a forward distance; characters are authored in plain z (back = +z). */
-const rb = (w: number, h: number, d: number, r: number, x: number, y: number, z: number) => rbox(w, h, d, r, x, y, -z);
 const sstep = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const SPHERE = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.1);
 
@@ -134,7 +178,7 @@ export class Character {
   constructor(public outfit: number, name: string) {
     const s = shared();
     const o = ((outfit | 0) % OUTFIT_COUNT + OUTFIT_COUNT) % OUTFIT_COUNT;
-    s.mats[o] ??= paletteMaterial(o, { cloth: true, normalScale: 0.6, emissive: 1.2 });
+    s.mats[o] ??= paletteMaterial(o, { normalScale: 0.1, emissive: 1.4 }); // smooth, clean surfaces (faint detail normal)
     BONES.forEach(([p, x, y, z], i) => { const bn = new THREE.Bone(); bn.position.set(x, y, z); this.b.push(bn); if (p >= 0) this.b[p].add(bn); });
     this.mesh = new THREE.SkinnedMesh(geometryFor(0), s.mats[o]);
     this.mesh.add(this.b[0]);
@@ -192,7 +236,7 @@ export class Character {
       fz += cr * (i === 0 ? -0.2 : 0.18); fy += cr * (i === 0 ? 0 : 0.02);
       // slide: left leg extended forward, right leg tucked under
       if (sl > 0) { fz = fz * (1 - sl) + sl * (i === 0 ? -0.78 : -0.12); fy = fy * (1 - sl) + sl * (i === 0 ? 0.1 : 0.06); }
-      this.legIK(i === 0 ? B.thighL : B.thighR, s * 0.1, fy, fz, sl);
+      this.legIK(i === 0 ? B.thighL : B.thighR, s * HIP_X, fy, fz, sl);
     }
     // ---- upper body
     const pr = pitch * (1 - sl * 0.3);
@@ -200,13 +244,23 @@ export class Character {
     b[B.chest].rotation.set(0.35 * pr + 0.2 * cr - 0.45 * sl + 0.15 * spr, 0.3 * spr, 0.05 * Math.sin(ph) * run * up);
     b[B.head].rotation.set(0.35 * pr - 0.15 * spr, -0.25 * spr, 0);
     // gun pose (sprint: lowered and canted across the body)
-    const gb = b[B.gun], bob = Math.sin(ph * 2) * 0.012 * mv;
-    gb.position.copy(WI.gunPos).add(_a.set(-0.06 * spr, bob - 0.1 * spr, 0.08 * spr));
-    gb.rotation.set(0.4 * pr - 0.55 * spr, 0.75 * spr, -0.3 * spr);
+    const gb = b[B.gun], bob = Math.sin(ph * 2) * 0.012 * mv, dg = dead ? sstep(0.1, 0.8, this.deadT) : 0; // dead: the gun drops across the body
+    gb.position.copy(WI.gunPos).add(_a.set(-0.06 * spr - 0.08 * dg, bob - 0.1 * spr - 0.2 * dg, 0.08 * spr + 0.12 * dg));
+    gb.rotation.set(0.4 * pr - 0.55 * spr - 1.1 * dg, 0.75 * spr + 0.5 * dg, -0.3 * spr);
     // arms: IK to the grip and support points (left arm swings free while sprinting)
     _b.set(0.03, -0.01, 0).applyQuaternion(gb.quaternion).add(gb.position);
     this.armIK(B.uArmR, _b, POLE_R);
+    // support hand: the left shoulder reaches forward toward the gun; if the forend is still out of reach, the hand
+    // slides back along the gun instead of floating short of it
+    const ls = b[B.uArmL].position.set(-SH_X + 0.02 * (1 - spr), SH_Y, -0.08 * (1 - spr));
     _c.copy(WI.support).applyQuaternion(gb.quaternion).add(gb.position);
+    _e.subVectors(_c, ls);
+    const R = L_UARM + L_FARM - 0.01, e2 = _e.lengthSq();
+    if (e2 > R * R) {
+      _d.set(0, 0, 1).applyQuaternion(gb.quaternion); // toward the stock
+      const bq = _e.dot(_d), disc = bq * bq - (e2 - R * R);
+      _c.addScaledVector(_d, Math.min(disc > 0 ? -bq - Math.sqrt(disc) : -bq, 0.2));
+    }
     if (spr > 0.01) {
       const sw = Math.sin(ph) * 0.28;
       _d.set(-0.27, -0.3 + Math.abs(sw) * 0.15, sw - 0.05);
@@ -216,13 +270,14 @@ export class Character {
 
     // ---- death fall
     if (dead) {
-      const t = this.deadT, f = sstep(0, 0.75, t), knees = sstep(0, 0.35, t);
+      // knees buckle first, then the legs stretch out as the body lands (no legs sticking up off the ground)
+      const t = this.deadT, f = sstep(0, 0.75, t), knees = sstep(0, 0.35, t) * (1 - 0.8 * sstep(0.4, 0.85, t));
       b[B.hips].position.y -= 0.25 * knees;
-      this.legIK(B.thighL, -0.1, 0.06, -0.15 * knees, 0); this.legIK(B.thighR, 0.1, 0.06, 0.1 * knees, 0);
+      this.legIK(B.thighL, -HIP_X, 0.06, -0.15 * knees, 0); this.legIK(B.thighR, HIP_X, 0.06, 0.1 * knees, 0);
       b[B.chest].rotation.x += 0.3 * knees * this.fallDir;
       b[B.head].rotation.x += 0.5 * f * this.fallDir;
       this.pose.rotation.set(1.45 * f * this.fallDir, 0, 0.25 * f * this.fallDir);
-      this.pose.position.set(0, 0.12 * f, 0);
+      this.pose.position.set(0, (this.fallDir > 0 ? 0.2 : 0.13) * f, 0); // backward falls land on the pack
       this.root.position.y -= Math.max(0, t - 1.4) * 0.5 * dt;
       this.root.visible = t < 2.6;
       this.tag.visible = false;

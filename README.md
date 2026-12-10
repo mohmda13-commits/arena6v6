@@ -1,9 +1,11 @@
-# ARENA 6v6 (v5.1)
+# ARENA 6v6 (v5.2)
 
 Online team deathmatch in the browser: **6 vs 6**, real players online with **bots filling the free slots** (a bot
 leaves when a person joins its team), one map (**Old Souq**), respawns, first team to **50 kills** or the higher score
 after **10 minutes** wins. Exactly **four weapons** (assault rifle, SMG, sniper rifle, shotgun), join in progress,
 health regeneration, spawn protection, assists and a radar sweep after a 4-kill streak.
+Stylized look: chunky team-coloured operators (blue allies, red enemies, ~4.9k triangles per body) and
+bevelled guns in light steel and orange wood, all original procedural models.
 Three.js + TypeScript + Vite on the client; Cloudflare Workers + Durable Objects + WebSockets on the server
 (one Durable Object = one isolated room). Arabic-first UI with English.
 
@@ -84,6 +86,7 @@ server/      dev-node.ts, prod-node.ts, node-rooms.ts (Node.js servers running t
 client/src   main.ts (splash → intro → menu → room), ui/ (menus, intro, 3D menu background), app.ts (match client),
              hud.ts + hud.css (HUD, lobby, scoreboard, results), net.ts, input.ts, effects.ts, audio.ts,
              characters.ts, weapon*.ts, maps/ (procedural Old Souq visuals)
+             dev pages: weapons.html (guns), characters.html (operator turnaround, stances, outfits, 25 m view)
 tests/       tdm.test.ts, online.test.ts, cf-worker.test.ts, browser-tdm.ts, browser-layout.ts, map-check.ts
 ```
 
