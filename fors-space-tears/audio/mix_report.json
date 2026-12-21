@@ -1,0 +1,96 @@
+{
+ "integrated_lufs": -14.01,
+ "true_peak_dbtp": -1.61,
+ "master_gain_db": 2.86,
+ "limiter_max_gr_db": -0.97,
+ "voice_stem_lufs": -14.19,
+ "sections": {
+  "s1": {
+   "voice_db": -16.3,
+   "others_during_speech_db": -31.4,
+   "margin_db": 15.1,
+   "others_in_pauses_db": -27.5
+  },
+  "s2": {
+   "voice_db": -16.9,
+   "others_during_speech_db": -32.0,
+   "margin_db": 15.0,
+   "others_in_pauses_db": -26.7
+  },
+  "s3": {
+   "voice_db": -16.8,
+   "others_during_speech_db": -29.2,
+   "margin_db": 12.4,
+   "others_in_pauses_db": -29.1
+  },
+  "s4": {
+   "voice_db": -16.8,
+   "others_during_speech_db": -31.0,
+   "margin_db": 14.2,
+   "others_in_pauses_db": -28.2
+  },
+  "s5": {
+   "voice_db": -16.6,
+   "others_during_speech_db": -29.6,
+   "margin_db": 12.9,
+   "others_in_pauses_db": -27.7
+  },
+  "s6a": {
+   "voice_db": -17.0,
+   "others_during_speech_db": -22.5,
+   "margin_db": 5.5,
+   "others_in_pauses_db": -20.1
+  },
+  "s6b": {
+   "voice_db": -17.2,
+   "others_during_speech_db": -31.5,
+   "margin_db": 14.3,
+   "others_in_pauses_db": -26.2
+  },
+  "wipers": {
+   "voice_db": -17.9,
+   "others_during_speech_db": -29.2,
+   "margin_db": 11.3,
+   "others_in_pauses_db": -26.0
+  }
+ },
+ "stem_rms_dbfs": {
+  "vo": -17.5,
+  "ambience": -39.0,
+  "hum": -45.8,
+  "bass": -39.2,
+  "water": -41.8,
+  "whoosh": -42.2,
+  "music_bed": -35.8,
+  "piano": -38.7,
+  "sad_cue": -30.8,
+  "glasses": -50.1,
+  "wipers": -40.8
+ },
+ "dead_air_rms_dbfs_excl_voice": -55.9,
+ "dead_air_peak_dbfs_excl_voice": -43.2,
+ "wiper_sweeps": [
+  {
+   "sweep_start": 21.86,
+   "squeak_start": 21.905,
+   "squeak_end": 22.15
+  },
+  {
+   "sweep_start": 22.26,
+   "squeak_start": 22.305,
+   "squeak_end": 22.53
+  },
+  {
+   "sweep_start": 22.66,
+   "squeak_start": 22.705,
+   "squeak_end": 22.95
+  },
+  {
+   "sweep_start": 23.06,
+   "squeak_start": 23.105,
+   "squeak_end": 23.249
+  }
+ ],
+ "samples": 1115952,
+ "sample_rate": 48000
+}

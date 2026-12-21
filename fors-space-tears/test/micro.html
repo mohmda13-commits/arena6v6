@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>micro — surface tension look-dev</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+</head><body style="margin:0;background:#000"><canvas id="c"></canvas>
+<script type="module">
+// ?u=0.9 renders one still and sets __done; otherwise tools/shot.mjs drives window.renderAt(u) with --t
+import * as THREE from 'three';
+import { createPreview, params } from '/src/core/preview.js';
+import { createMicroScene } from '/src/scenes/micro.js';
+const P = params(); const W = +(P.w || 1080), H = +(P.h || 1920);
+const renderer = createPreview({ width: W, height: H, exposure: +(P.exp || 1.0) });
+const t0 = performance.now();
+const micro = await createMicroScene({ renderer });
+const buildMs = performance.now() - t0;
+micro.camera.aspect = W / H; micro.camera.updateProjectionMatrix(); micro.camera.layers.enable(1);
+const gl = renderer.getContext(), px = new Uint8Array(4);
+window.renderAt = async (u) => {
+  const a = performance.now(); micro.update(u); const b = performance.now();
+  renderer.render(micro.scene, micro.camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const c = performance.now();
+  // second render = steady-state timing (first one includes shader compilation)
+  renderer.render(micro.scene, micro.camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const d = performance.now();
+  window.__info = { u, buildMs: Math.round(buildMs), updateMs: +(b - a).toFixed(1), firstRenderMs: Math.round(c - b), renderMs: Math.round(d - c), focus: micro.focus, counts: micro.counts, tris: renderer.info.render.triangles };
+};
+if (P.u !== undefined) { await window.renderAt(+P.u); window.__done = true; }
+</script></body></html>

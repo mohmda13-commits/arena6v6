@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script></head>
+<body><canvas id="c"></canvas><script type="module">
+import * as THREE from 'three';
+import { Film, simpleShot } from '/src/core/pipeline.js';
+import { loadHead } from '/src/char/head.js';
+import { makeEyes } from '/src/char/eyes.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const q = Object.fromEntries(new URLSearchParams(location.search));
+const film = new Film({ canvas: document.getElementById('c'), width: +(q.w || 1080), height: +(q.h || 1920) });
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(+(q.fov || 14), film.width / film.height, 0.02, 50);
+const t0 = performance.now();
+const head = await loadHead();
+console.log('[fors] head loaded ms', (performance.now() - t0) | 0);
+const clay = new THREE.MeshPhysicalMaterial({ color: 0xb9a99a, roughness: 0.55 });
+for (const [n, p] of Object.entries(head.parts)) { if (n === 'eyeOcclusion' || n === 'eyeBlend' || n === 'lacrimal') continue; const m = new THREE.Mesh(p.geometry, clay); m.castShadow = m.receiveShadow = true; head.group.add(m); }
+const eyes = makeEyes(head); head.group.add(eyes.L, eyes.R);
+const pm = new THREE.PMREMGenerator(film.renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.03).texture; scene.environmentIntensity = +(q.env || 0.35);
+scene.add(head.group);
+const key = new THREE.DirectionalLight(0xffffff, 3.2); key.position.set(0.5, 0.6, 1); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -.25, right: .25, top: .25, bottom: -.25, near: 0.1, far: 3 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.0006; scene.add(key);
+const rim = new THREE.DirectionalLight(0x9fc4ff, 2.0); rim.position.set(-1, 0.3, -0.6); scene.add(rim);
+scene.add(new THREE.HemisphereLight(0x8899aa, 0x221a18, 0.5));
+const expr = (q.expr || '').split(',').filter(Boolean).map((s) => s.split(':'));
+for (const [n, w] of expr) head.set(n, +w);
+const yaw = +(q.yaw || 0), pitch = +(q.pitch || 0), dist = +(q.dist || 1.6), ty = +(q.ty || 0.0);
+const shot = simpleShot(scene, cam, { K: +(q.K || 4), exposure: 1.0, lensRadius: +(q.lens || 0), focus: dist, bloom: 0.02 }, () => {
+  head.gazeL.setFromEuler(new THREE.Euler(+(q.gp || 0), +(q.gy || 0), 0)); head.gazeR.copy(head.gazeL);
+  head.headRot.setFromEuler(new THREE.Euler(+(q.hp || 0), +(q.hy || 0), +(q.hr || 0)));
+  const a = performance.now(); head.update(); window.__evalMs = performance.now() - a;
+  eyes.update();
+  cam.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, ty + Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist); const tx = +(q.tx || 0), tz = +(q.tz || 0.03); cam.position.x += tx; cam.position.z += tz; cam.lookAt(tx, ty, tz);
+});
+window.renderAt = async (t) => { const a = performance.now(); film.renderFrame(shot, t, { frame: 0 }); window.__info = { ms: (performance.now() - a) | 0, evalMs: window.__evalMs }; };
+</script></body></html>

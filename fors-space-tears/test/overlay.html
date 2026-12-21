@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ar"><head><meta charset="utf-8"><title>FORS overlay look-dev</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<link rel="icon" href="data:,">
+<style>html,body{margin:0;background:#222}canvas{display:block}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+// Look-dev / QA page for src/overlay/overlay.js  (subtitles + logos over stand-in footage)
+//
+//   ?t=SECONDS              render one time and stop (sets window.__done); without it tools/shot.mjs drives renderAt(t)
+//   ?bg=dark|bright|photo|white|black|mid      stand-in footage   (&img=/out/stills/foo.png uses a real still instead)
+//   ?card=N                 static view of card N with every word in its resting pose
+//   ?verify=1               renderAt(i) shows card i in plain white (no outline/shadow/keyword scaling) over the SAME
+//                           line drawn with a single fillText() call in red — any red fringe = composition error
+//   ?qa=1                   steps through every frame of the film in-page and reports bounds / overlap / flashes
+//   ?w=540&h=960            other output sizes
+//   ?logos=0  ?subs=0       hide one of the two groups
+//   ?hl=3FA2F6,7C8CFF@0.4,DC6CC0@0.72,FF5A5F   ?punch=...        keyword colour ramps (right -> left)
+//   any numeric key of OVERLAY_DEFAULTS can be overridden, e.g. ?logoPad=24&activePx=92&sheen=0
+import * as THREE from 'three';
+import { createPreview, params } from '/src/core/preview.js';
+import { createOverlay, OVERLAY_DEFAULTS } from '/src/overlay/overlay.js';
+
+const P = params();
+const W = Number(P.w || 1080), H = Number(P.h || 1920);
+const renderer = createPreview({ width: W, height: H, antialias: false });
+renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false;
+
+// ---- stand-in footage (display-referred, raw output) ----
+const BG = P.img ? 6 : ({ dark: 0, bright: 1, photo: 2, white: 3, black: 4, mid: 5 }[P.bg || 'dark'] ?? 0);
+const bgMat = new THREE.ShaderMaterial({
+  depthTest: false, depthWrite: false, toneMapped: false,
+  uniforms: { uMode: { value: BG }, uT: { value: 0 }, uRes: { value: new THREE.Vector2(W, H) }, uImg: { value: null }, uImgAspect: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `
+    precision highp float; varying vec2 vUv; uniform int uMode; uniform float uT; uniform vec2 uRes; uniform sampler2D uImg; uniform float uImgAspect;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+    float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++){ s += a*n(p); p *= 2.03; a *= 0.5; } return s; }
+    void main(){
+      vec2 uv = vUv; vec2 px = uv * uRes; vec3 c;
+      if (uMode == 0) {            // space / cabin: navy to black, a bright Earth-limb arc and a practical light
+        c = mix(vec3(0.010, 0.016, 0.035), vec3(0.03, 0.06, 0.12), smoothstep(0.0, 1.0, uv.y));
+        float d = length((uv - vec2(0.95, 0.02)) * vec2(1.0, 1.78)); float limb = smoothstep(0.80, 0.74, d);
+        c = mix(c, vec3(0.10, 0.35, 0.75) * (0.6 + 0.6*fbm(uv*9.0)), limb);
+        c += vec3(0.55, 0.8, 1.0) * exp(-abs(d - 0.77) * 60.0) * 0.9;
+        c += vec3(0.9, 0.95, 1.0) * smoothstep(0.035, 0.0, length((uv - vec2(0.2, 0.62)) * vec2(1.0, 1.78))) * 0.8;
+        c += step(0.9985, h(floor(px / 3.0))) * 0.6 * (1.0 - limb);
+      } else if (uMode == 1) {     // macro skin close-up: bright warm gradient with wet speculars
+        c = mix(vec3(0.62, 0.40, 0.31), vec3(0.93, 0.74, 0.63), smoothstep(0.1, 0.95, uv.y + 0.25*fbm(uv*3.0)));
+        c += 0.10 * (fbm(uv * 60.0) - 0.5); c += vec3(1.0) * smoothstep(0.75, 1.0, fbm(uv*5.0 + 3.0)) * 0.35;
+      } else if (uMode == 2) {     // busy high-contrast frame (worst case for legibility)
+        float a = fbm(uv * 7.0 + 1.7), b = fbm(uv * 23.0 - 4.0);
+        c = mix(vec3(0.02, 0.05, 0.12), vec3(0.95, 0.97, 1.0), smoothstep(0.35, 0.65, a));
+        c = mix(c, vec3(0.05, 0.45, 0.85), smoothstep(0.55, 0.7, b)); c = mix(c, vec3(0.9, 0.2, 0.15), smoothstep(0.72, 0.8, fbm(uv*11.0+9.0)));
+      } else if (uMode == 3) c = vec3(1.0);
+      else if (uMode == 4) c = vec3(0.0);
+      else if (uMode == 5) c = vec3(0.5);
+      else {                       // a real still, "cover" fit
+        float fa = uRes.x / uRes.y; vec2 q = uv - 0.5;
+        if (uImgAspect > fa) q.x *= fa / uImgAspect; else q.y *= uImgAspect / fa;
+        c = texture2D(uImg, q + 0.5).rgb;
+      }
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+});
+if (P.img) {
+  const tex = await new THREE.TextureLoader().loadAsync(P.img);
+  tex.colorSpace = THREE.NoColorSpace; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+  bgMat.uniforms.uImg.value = tex; bgMat.uniforms.uImgAspect.value = tex.image.width / tex.image.height;
+}
+const bgScene = new THREE.Scene(); const bgQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bgMat); bgQuad.frustumCulled = false; bgScene.add(bgQuad);
+const bgCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+// ---- overlay ----
+const options = {};
+for (const k of Object.keys(OVERLAY_DEFAULTS)) if (P[k] !== undefined && typeof OVERLAY_DEFAULTS[k] === 'number') options[k] = Number(P[k]);
+const parseStops = (str) => { const a = str.split(',').map((x) => x.split('@')); return a.map(([hex, pos], i) => ['#' + hex.replace('#', ''), pos !== undefined ? Number(pos) : (a.length > 1 ? i / (a.length - 1) : 0)]); };
+if (P.hl) options.hlStops = parseStops(P.hl);
+if (P.punch) options.punchStops = parseStops(P.punch);
+const VERIFY = !!P.verify;
+if (VERIFY) Object.assign(options, { outline: 0, shadowAlpha: 0, sheen: 0, hlScale: 1, punchScale: OVERLAY_DEFAULTS.restScale, hlStops: [['#FFFFFF', 0]], punchStops: [['#FFFFFF', 0]] });
+const timing = await (await fetch('/audio/timing.json')).json();
+const overlay = await createOverlay({ renderer, width: W, height: H, timing, base: '', options });
+window.overlay = overlay;
+if (P.logos === '0') overlay.groups.logos.visible = false;
+if (P.subs === '0') overlay.groups.subtitles.visible = false;
+const sD = H / 1920;
+
+// ---- verify: the same line drawn with ONE fillText call (red), under the composed words ----
+const refScene = new THREE.Scene();
+const verifyLog = [];
+function buildReference(ci) {
+  for (const m of refScene.children) { m.material.map.dispose(); m.material.dispose(); }
+  refScene.clear();
+  const card = overlay.info.cards[ci]; const R = overlay.debug.raster; const px = overlay.debug.restPx * card.fit;
+  for (const ln of card.lines) {
+    const m = overlay.debug.measure(ln.text, px * R); const pad = Math.ceil(60 * R);
+    const c = document.createElement('canvas'); c.width = Math.ceil(m.width + pad * 2); c.height = Math.ceil(px * R * 2.6);
+    const ctx = c.getContext('2d'); ctx.font = overlay.debug.fontStr(px * R); ctx.direction = 'rtl'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#ff0000';
+    const yb = Math.round(px * R * 1.6); ctx.fillText(ln.text, pad, yb);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.NoColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, toneMapped: false }));
+    const wD = c.width / R, hD = c.height / R; const x0 = ln.left - pad / R, y0 = ln.baseline - yb / R;      // design px, top-left of the canvas
+    mesh.position.set((x0 + wD / 2) * sD, H - (y0 + hD / 2) * sD, 0); mesh.scale.set(wD * sD, hD * sD, 1); refScene.add(mesh);
+    verifyLog.push({ card: ci, line: ln.text, composed: ln.width, single: +(m.width / R).toFixed(2), diff: +(ln.width - m.width / R).toFixed(2) });
+  }
+}
+function countPixels() {
+  const gl = renderer.getContext(); const buf = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+  let red = 0, white = 0, pink = 0;
+  for (let i = 0; i < buf.length; i += 4) { const r = buf[i], g = buf[i + 1]; if (r > 150 && g < 100) red++; else if (r > 150 && g < 200) pink++; else if (g > 200) white++; }
+  return { red, pink, white };
+}
+
+function draw(t) {
+  bgMat.uniforms.uT.value = t;
+  renderer.setRenderTarget(null); renderer.clear();
+  renderer.render(bgScene, bgCam);
+  if (VERIFY || P.card !== undefined) {
+    const ci = VERIFY && P.card === undefined ? Math.round(t) : Number(P.card);
+    if (VERIFY) { buildReference(ci); renderer.render(refScene, overlay.camera); }
+    overlay.debug.showCard(ci);
+  } else overlay.update(t);
+  renderer.render(overlay.scene, overlay.camera);
+  if (VERIFY) { const ci = P.card === undefined ? Math.round(t) : Number(P.card); const px = countPixels(); verifyLog.filter((v) => v.card === ci).forEach((v) => Object.assign(v, px)); window.__info = { verify: verifyLog }; }
+}
+window.renderAt = async (t) => { draw(t); };
+
+// ---- QA: every frame of the film, numerically ----
+async function runQA() {
+  const rt = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false });
+  const buf = new Uint8Array(W * H * 4); const u32 = new Uint32Array(buf.buffer);
+  overlay.groups.logos.visible = false;
+  const N = Math.round(timing.duration * timing.fps);
+  const cards = overlay.debug.cards;
+  const per = cards.map(() => ({ any: [1e9, 1e9, -1e9, -1e9], solid: [1e9, 1e9, -1e9, -1e9], frames: 0, first: null, last: null }));
+  const words = []; cards.forEach((c, ci) => c.words.forEach((w) => words.push({ w, ci, runs: 0, prev: false, prevA: 0, maxUp: 0, maxDown: 0 })));
+  const out = { frames: N, maxCardsAtOnce: 0, emptyFrames: 0, flashes: [], problems: [] };
+  for (let f = 0; f < N; f++) {
+    const t = f / timing.fps; overlay.update(t);
+    const vis = new Set();
+    for (const st of words) {
+      const v = st.w.mesh.visible, a = v ? st.w.mesh.material.uniforms.uOpacity.value : 0;
+      if (v) vis.add(st.ci);
+      if (v && !st.prev) st.runs++;
+      if (a > st.prevA) st.maxUp = Math.max(st.maxUp, a - st.prevA); else st.maxDown = Math.max(st.maxDown, st.prevA - a);
+      st.prev = v; st.prevA = a;
+    }
+    out.maxCardsAtOnce = Math.max(out.maxCardsAtOnce, vis.size);
+    if (vis.size === 0) { out.emptyFrames++; continue; }
+    if (vis.size > 1) out.problems.push(`frame ${f}: ${vis.size} cards visible`);
+    const ci = [...vis][0]; const p = per[ci]; p.frames++; if (p.first === null) p.first = f; p.last = f;
+    renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(overlay.scene, overlay.camera);
+    renderer.readRenderTargetPixels(rt, 0, 0, W, H, buf);
+    for (let y = 0; y < H; y++) {
+      const row = y * W; let x0 = -1, x1 = -1, s0 = -1, s1 = -1;
+      for (let x = 0; x < W; x++) { const a = u32[row + x] >>> 24; if (a > 3) { if (x0 < 0) x0 = x; x1 = x; if (a >= 128) { if (s0 < 0) s0 = x; s1 = x; } } }
+      if (x0 >= 0) { const yd = H - 1 - y; p.any[0] = Math.min(p.any[0], x0); p.any[2] = Math.max(p.any[2], x1); p.any[1] = Math.min(p.any[1], yd); p.any[3] = Math.max(p.any[3], yd); }
+      if (s0 >= 0) { const yd = H - 1 - y; p.solid[0] = Math.min(p.solid[0], s0); p.solid[2] = Math.max(p.solid[2], s1); p.solid[1] = Math.min(p.solid[1], yd); p.solid[3] = Math.max(p.solid[3], yd); }
+    }
+  }
+  renderer.setRenderTarget(null);
+  const d = (v) => +(v / sD).toFixed(1);
+  out.cards = per.map((p, i) => ({ i, text: overlay.info.cards[i].lines.map((l) => l.text).join(' / '), frames: `${p.first}-${p.last}`, solid: [d(p.solid[0]), d(p.solid[1]), d(p.solid[2] + 1), d(p.solid[3] + 1)], any: [d(p.any[0]), d(p.any[1]), d(p.any[2] + 1), d(p.any[3] + 1)] }));
+  const all = out.cards.reduce((a, c) => [Math.min(a[0], c.solid[0]), Math.min(a[1], c.solid[1]), Math.max(a[2], c.solid[2]), Math.max(a[3], c.solid[3])], [1e9, 1e9, -1e9, -1e9]);
+  const allAny = out.cards.reduce((a, c) => [Math.min(a[0], c.any[0]), Math.min(a[1], c.any[1]), Math.max(a[2], c.any[2]), Math.max(a[3], c.any[3])], [1e9, 1e9, -1e9, -1e9]);
+  out.inkBounds = all; out.softBounds = allAny;
+  out.minSideMargin = +Math.min(all[0], 1080 - all[2]).toFixed(1);
+  for (const st of words) {
+    if (st.runs !== 1) out.flashes.push(`${st.w.text}: ${st.runs} visible runs`);
+  }
+  out.maxFadeInStep = +Math.max(...words.map((st) => st.maxUp)).toFixed(3);
+  out.maxFadeOutStep = +Math.max(...words.map((st) => st.maxDown)).toFixed(3);
+  if (all[0] < 70 || all[2] > 1010) out.problems.push('ink crosses the 70 px side margin');
+  if (all[1] < 1260 || all[3] > 1540) out.problems.push('ink leaves the y 1260-1540 band');
+  out.ok = out.problems.length === 0 && out.flashes.length === 0 && out.maxCardsAtOnce <= 1;
+  return out;
+}
+
+if (P.qa) { window.__info = await runQA(); window.__done = true; }
+else {
+  window.__info = { cards: overlay.info.cards.map((c) => ({ i: c.index, fit: c.fit, tIn: c.tIn, exitStart: c.exitStart, tOut: c.tOut, lines: c.lines.map((l) => `${l.text} [w=${l.width} base=${l.baseline} grow=${l.grow}]`) })), logos: overlay.info.logos, cuts: overlay.info.cuts };
+  if (P.t !== undefined || P.card !== undefined) { draw(Number(P.t || 0)); window.__done = true; }
+}
+</script></body></html>

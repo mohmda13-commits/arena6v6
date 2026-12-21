@@ -1,0 +1,29 @@
+{
+  "duration": 23.249, "fps": 60, "frames": 1395,
+  "shots": { "s1": [0.0, 4.08], "s2": [4.08, 6.45], "s3": [6.45, 11.6], "s4": [11.6, 15.15], "s5": [15.15, 17.65], "s6a": [17.65, 20.75], "s6b": [20.75, 23.249] },
+  "events": {
+    "tear_bead_forms": [0.25, 0.9, 1.5],
+    "pullback_whoosh": [1.95, 2.75],
+    "crash_in_whoosh": [3.6, 4.05],
+    "match_cut": 4.08,
+    "gravity_arrow_in": 4.35,
+    "tear_roll": [4.7, 6.05],
+    "through_tear_transition": [6.05, 6.55],
+    "station_reveal": 6.5,
+    "push_to_eye": [8.2, 9.9],
+    "tears_gather_beads": [8.5, 8.95, 9.4, 9.8],
+    "micro_shot": [9.95, 11.55],
+    "hero_cut": 11.6,
+    "ball_grow": [11.6, 15.1],
+    "ball_merge_beads": [12.0, 12.6, 13.3, 14.0, 14.6],
+    "bridge_cross": [15.2, 17.3],
+    "bridge_touch_second_eye": 16.85,
+    "crash_zoom_reaction": 16.95,
+    "sad_music": [17.65, 20.78],
+    "music_hard_stop": 20.78,
+    "glasses_snap_on": 21.7,
+    "wiper": { "t0": 21.86, "sweep": 0.4, "note": "angle = centre + amp * -cos(pi*(t-t0)/sweep); one squeak per sweep, sweeps start at t0 + k*sweep" },
+    "look_at_camera": 22.5,
+    "end_hard_cut": 23.249
+  }
+}
