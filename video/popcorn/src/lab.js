@@ -36,11 +36,29 @@ export async function buildLab(renderer, ctx, name) {
     burst.setLights(key.position.clone().normalize(), new THREE.Color(0xfff2e0).multiplyScalar(0.9), rim.position.clone().normalize(), new THREE.Color(0xffb070));
     scene.add(burst.group);
   }
+  if (name === 'head') {
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const g = await new GLTFLoader().loadAsync('/assets/models/LeePerrySmith/LeePerrySmith.glb');
+    const tl = new THREE.TextureLoader();
+    const map = await tl.loadAsync('/assets/models/LeePerrySmith/Map-COL.jpg'); map.colorSpace = THREE.SRGBColorSpace; map.flipY = false;
+    const nrm = await tl.loadAsync('/assets/models/LeePerrySmith/Infinite-Level_02_Tangent_SmoothUV.jpg'); nrm.flipY = false;
+    let mesh; g.scene.traverse((o) => { if (o.isMesh) mesh = o; });
+    mesh.material = new THREE.MeshPhysicalMaterial({ map, normalMap: nrm, roughness: 0.5 });
+    const views = [[0, 0], [Math.PI / 2, 2.4], [Math.PI, 4.8]];
+    views.forEach(([ry, x]) => { const m = mesh.clone(); m.rotation.y = ry; m.position.set(x - 2.4, 1.3, 0); m.scale.setScalar(0.12); scene.add(m); });
+  }
+  let chars = null;
+  if (name === 'char') {
+    const { buildCharacter } = await import('./assets/character.js');
+    chars = [];
+    { const c = await buildCharacter(); c.position.set(0, 1.0, 0); c.rotation.y = window.__labRy || 0; scene.add(c); chars.push(c); }
+  }
   return {
     shots: [{
       start: 0, end: 100, scene, camera: cam, samples: 1,
       pose(t) {
         items.forEach((m, i) => (m.rotation.y = t * 0.8 + i));
+        if (chars) { chars.forEach((c) => c.userData.pose({ yaw: window.__labYaw || 0, pitch: window.__labPitch || 0, brow: window.__labBrow || 0 })); if (window.__labClose) { cam.position.set(0, 1.08, 1.25); cam.lookAt(0, 1.07, 0); } else { cam.position.set(0, 1.05, 2.2); cam.lookAt(0, 0.95, 0); } cam.fov = 30; cam.updateProjectionMatrix(); return; }
         if (burst) { burst.set(Math.min(1, t / 5), t); cam.position.set(1.0, 2.6, 6.5); cam.lookAt(0, 1.5, 0); return; }
         if (window.__labCam === 'close') { cam.position.set(0, 2.0, 4.2); cam.lookAt(0, 1.2, 0); } else { cam.position.set(0, 3.2, 8.5); cam.lookAt(0, 1.0, -1.2); }
       },

@@ -204,7 +204,7 @@ export function makeFoamMaterial() {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + FOAM_VERT_HEAD).replace('vAO = aAO;', 'vAO = aAO;').replace('#include <project_vertex>', FOAM_VERT_BODY + '\n#include <project_vertex>');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vGrowV;')
-      .replace('diffuseColor.rgb = c * (0.55 + 0.45*vAO);', 'c = mix(vec3(1.0,0.9,0.66), c, smoothstep(0.15, 0.85, vGrowV)); diffuseColor.rgb = c * (0.55 + 0.45*vAO);')
+      .replace('diffuseColor.rgb = c * (0.68 + 0.32*vAO);', 'c = mix(vec3(1.0,0.9,0.66), c, smoothstep(0.15, 0.85, vGrowV)); diffuseColor.rgb = c * (0.68 + 0.32*vAO);')
       .replace('roughnessFactor = mix(mix(0.62, 0.42, uButter), 0.22, max(gHull, uMolten*0.8));', 'roughnessFactor = mix(0.2, mix(0.62, 0.42, uButter), smoothstep(0.2, 0.9, vGrowV)); roughnessFactor = mix(roughnessFactor, 0.22, gHull);');
   };
   m.customProgramCacheKey = () => 'foamMorph';

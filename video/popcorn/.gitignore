@@ -1,2 +1,6 @@
 node_modules/
 out/
+assets/audio/*.wav
+assets/audio/stems/
+__pycache__/
+*.pyc

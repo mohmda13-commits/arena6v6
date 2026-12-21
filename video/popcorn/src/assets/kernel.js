@@ -147,9 +147,9 @@ float kHeight(vec3 p){ // micro relief of pericarp (object space)
 vec3 kAlbedo(vec3 p, out float rough, out float cc){
   float germ = germMask(p); float tip = tipMask(p);
   float u = clamp(p.y+0.5, 0.0, 1.0);
-  vec3 crown = vec3(0.96, 0.60, 0.045);
-  vec3 side  = vec3(0.86, 0.36, 0.014);
-  vec3 deep  = vec3(0.58, 0.15, 0.006);
+  vec3 crown = vec3(0.95, 0.56, 0.035);
+  vec3 side  = vec3(0.80, 0.29, 0.010);
+  vec3 deep  = vec3(0.50, 0.11, 0.004);
   float n1 = fbm3(p*4.0+3.0), n2 = snoise(vec3(p.x*30.0, p.y*3.0, p.z*30.0));
   vec3 c = mix(side, crown, smoothstep(0.35, 0.95, u + n1*0.15));
   c = mix(c, deep, smoothstep(0.25, 0.0, u)*0.6 + smoothstep(0.1, 0.8, abs(p.x)/0.42)*0.25);
@@ -202,7 +202,7 @@ vec3 kInterior(vec3 q, out float rough, out float sss, out float layerId){
 export function makeKernelMaterial(radiusMap, opts = {}) {
   const mat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff, roughness: 0.3, metalness: 0.0, clearcoat: 1.0, clearcoatRoughness: 0.06,
-    ior: 1.5, specularIntensity: 1.0, side: opts.side ?? THREE.FrontSide, envMapIntensity: 1.0
+    ior: 1.5, specularIntensity: 1.0, side: opts.side ?? THREE.FrontSide, envMapIntensity: 0.75
   });
   const U = {
     uRadiusMap: { value: radiusMap }, uNM: { value: new THREE.Matrix3() }, uObjInv: { value: new THREE.Matrix4() },
@@ -232,13 +232,18 @@ export function makeKernelMaterial(radiusMap, opts = {}) {
         uniform mat3 uNM; uniform mat4 uObjInv, uProj, uView; uniform float uCap, uSssStrength, uThermal, uCrack, uBumpScale, uTime, uInnerGlow, uMoist;
         uniform vec4 uCapPlane; uniform vec3 uSssColor, uL0Dir, uL0Col, uL1Dir, uL1Col, uThermalColor, uCrackOrigin;
         ${KERNEL_GLSL}
-        float gIsCap = 0.0; vec3 gCapObj = vec3(0.0); vec3 gCapWorld = vec3(0.0); float gRough = 0.3; float gCC = 1.0; float gSss = 1.0; float gLayer = 0.0;
+        float gCrackK = 0.0; float gIsCap = 0.0; vec3 gCapObj = vec3(0.0); vec3 gCapWorld = vec3(0.0); float gRough = 0.3; float gCC = 1.0; float gSss = 1.0; float gLayer = 0.0;
         float crackLines(vec3 p){
           if (uCrack <= 0.001) return 0.0;
-          vec3 v = voronoi3(p*7.0 + 2.0); float edge = 1.0 - smoothstep(0.0, 0.035, v.y - v.x);
-          vec3 v2 = voronoi3(p*23.0); float e2 = 1.0 - smoothstep(0.0, 0.03, v2.y - v2.x);
-          float reach = smoothstep(uCrack*0.9, uCrack*0.9 - 0.25, distance(p, uCrackOrigin));
-          return max(edge, e2*0.6)*reach*smoothstep(0.0,0.1,uCrack);
+          vec3 pw = p + vec3(snoise(p*14.0), snoise(p*14.0+7.3), snoise(p*14.0+3.1))*0.012;
+          vec3 v = voronoi3(pw*9.0 + 2.0); float edge = 1.0 - smoothstep(0.0, 0.012, v.y - v.x);
+          vec3 v2 = voronoi3(pw*26.0); float e2 = 1.0 - smoothstep(0.0, 0.01, v2.y - v2.x);
+          float keep = smoothstep(0.05, 0.35, snoise(pw*5.0 + 1.7)*0.5 + 0.5);      // only some cell walls crack
+          float keep2 = smoothstep(0.35, 0.6, snoise(pw*11.0 + 4.2)*0.5 + 0.5);
+          float dd = distance(p, uCrackOrigin);
+          float reach = smoothstep(uCrack*0.55, uCrack*0.55 - 0.12, dd);
+          float reach2 = smoothstep(uCrack*0.35, uCrack*0.35 - 0.08, dd);
+          return max(edge*keep*reach, e2*keep2*reach2*0.45)*smoothstep(0.0,0.1,uCrack);
         }`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `vec4 diffuseColor = vec4( diffuse, opacity );
         if (uCap > 0.5 && !gl_FrontFacing) {
@@ -255,7 +260,7 @@ export function makeKernelMaterial(radiusMap, opts = {}) {
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(1.25,0.75,0.5) + uThermalColor*0.25, heatFront*0.85);
         } else {
           diffuseColor.rgb = kAlbedo(vObj, gRough, gCC);
-          float ck = crackLines(vObj); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0,0.93,0.78), ck*0.85);
+          float ck = crackLines(vObj); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0,0.9,0.7), ck*0.75); gCrackK = ck;
           gRough = mix(gRough, 0.6, ck);
         }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = gRough;`)
@@ -294,6 +299,7 @@ export function makeKernelMaterial(radiusMap, opts = {}) {
           // soft wrap glow so shadowed sides keep a warm translucent fill
           outgoingLight += base*uSssStrength*0.025*(0.3+0.7*thin)*(uL0Col+uL1Col)*0.5*(1.0-gIsCap*0.5);
           outgoingLight += uThermalColor*uInnerGlow*(0.3+thin)*(1.0-gIsCap);
+          outgoingLight += vec3(1.0,0.55,0.18)*gCrackK*(0.4+uInnerGlow*1.6)*(1.0-gIsCap);
         }
         #include <opaque_fragment>
         if (gIsCap > 0.5) { vec4 cp = uProj*uView*vec4(gCapWorld,1.0); gl_FragDepth = clamp(cp.z/cp.w*0.5+0.5, 0.0, 1.0); }

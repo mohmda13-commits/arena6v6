@@ -18,7 +18,7 @@ export function makePanMaterial(refl) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix*vec4(transformed,1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWP; uniform float uHeatGlow, uTime, uOil; uniform vec3 uHeatCenter; uniform vec4 uAo;\n${NOISE}\n${refl ? REFL_GLSL : ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWP; uniform float uHeatGlow, uTime, uOil; uniform vec3 uHeatCenter; uniform vec4 uAo; vec3 gHeat = vec3(0.0);\n${NOISE}\n${refl ? REFL_GLSL : ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float rr = length(vWP.xz - vec2(-6.0, 2.0));
         float scratch = snoise(vec3(rr*55.0, atan(vWP.z-2.0, vWP.x+6.0)*3.0, 0.0))*0.5+0.5;
@@ -34,6 +34,7 @@ export function makePanMaterial(refl) {
           outgoingLight = mix(outgoingLight, outgoingLight*0.45 + rc*F, floorMask*uReflOn);
         }` : ''}
         { float d = length(vWP.xz - uAo.xz); outgoingLight *= 1.0 - 0.55*exp(-pow(d/uAo.w, 2.0))*step(vWP.y, 0.05); }
+        outgoingLight += gHeat;
         #include <opaque_fragment>`)
       .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
         {
@@ -49,9 +50,10 @@ export function makePanMaterial(refl) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           float d = length(vWP.xz - uHeatCenter.xz);
-          float g = exp(-d*d*0.06)*uHeatGlow;
-          float flick = 0.85 + 0.15*snoise(vec3(vWP.xz*0.8, uTime*2.0));
-          totalEmissiveRadiance += vec3(1.0, 0.28, 0.05)*g*flick*3.0;
+          float g = (exp(-d*d*1.1)*0.9 + exp(-d*d*0.12)*0.35)*uHeatGlow;
+          float flick = 0.8 + 0.2*snoise(vec3(vWP.xz*2.5, uTime*1.6)) + 0.1*snoise(vec3(vWP.xz*9.0, uTime*3.0));
+          vec3 hot = mix(vec3(0.9, 0.12, 0.02), vec3(1.0, 0.45, 0.08), smoothstep(0.3, 0.9, g));
+          gHeat = hot*g*flick*4.5;
         }`);
   };
   return m;

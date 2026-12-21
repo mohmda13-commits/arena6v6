@@ -576,7 +576,7 @@ def boom_pop(rng, dur=None, intensity=None, gain=1.0, ctx=None):
     f = 36 + 60 * np.exp(-t / 0.12)
     sub = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.42) * (1 - np.exp(-t / 0.003))
     sub = np.tanh(sub * 2.0) / np.tanh(2.0)
-    out += stereo(sub) * 0.35
+    out += stereo(sub) * 0.25
     punch = low_thump(rng, 130, 62, 0.07, D, 0.25)
     out += stereo(punch) * 0.45
     # 4) air blast (expanding starch/steam), mid-heavy so phones hear it
@@ -657,10 +657,10 @@ def many_pops(rng, dur=2.2, intensity=None, gain=1.0, ctx=None):
     count = 0
     while tt < dur:
         u = tt / dur
-        rate = 6 + 190 * min(1.0, (u / 0.5)) ** 1.8 if u < 0.85 else 196 * (1 - (u - 0.85) / 0.3)
-        rate = max(rate, 4)
+        rate = 12 + 200 * min(1.0, u / 0.22) ** 1.5 if u < 0.8 else 212 * (1 - (u - 0.8) / 0.25)
+        rate = max(rate, 6)
         p = popcorn_pop(rng, size=rng.uniform(0.75, 1.35), bright=rng.uniform(0.85, 1.15), dur=0.12)
-        a = np.exp(rng.normal(0, 0.45)) * (0.4 + 0.6 * min(1, u * 3))
+        a = np.exp(rng.normal(0, 0.45)) * (0.55 + 0.45 * min(1, u * 5))
         dsp.add_at(out, pan(p * a, rng.uniform(-0.75, 0.75)), n_samples(tt))
         # some flakes hit the lid / walls a moment later
         if rng.random() < 0.35:

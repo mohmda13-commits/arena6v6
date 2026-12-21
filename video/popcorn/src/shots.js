@@ -70,7 +70,7 @@ export async function buildShots(renderer, ctx) {
   const KPOS = new THREE.Vector3(0, 0.262, 0);
   const kf = new THREE.Group(); // kernel frame (local: +Y crown, +Z germ face which lies facing up)
   kf.position.copy(KPOS);
-  const REST = new THREE.Euler(-Math.PI / 2 + 0.05, 2.06, 0.12, 'YXZ');
+  const REST = new THREE.Euler(-Math.PI / 2 + 0.05, -1.95, 0.12, 'YXZ');
   const qRest = new THREE.Quaternion().setFromEuler(REST);
   kf.rotation.copy(REST);
   S.add(kf);
@@ -83,9 +83,10 @@ export async function buildShots(renderer, ctx) {
     kU.uCrackOrigin.value.copy(RUPTURE_DIR).multiplyScalar(rr);
   }
   const ghost = makeGhostKernel(); ghost.visible = false; kf.add(ghost);
-  const steam = makeTrappedSteam(1600); steam.visible = false; steam.renderOrder = 2; kf.add(steam);
+  const steam = makeTrappedSteam(800); steam.visible = false; steam.renderOrder = 2; kf.add(steam);
   steam.material.uniforms.uViewH.value = H;
   const burst = new BurstRig(); burst.group.visible = false; kf.add(burst.group);
+  burst.fU.uDetail.value = 0.45;
   const spray = makeBurstSpray(1100); spray.visible = false; S.add(spray);
   spray.material.uniforms.uViewH.value = H;
   const bubbles = makeOilBubbles(110); S.add(bubbles);
@@ -148,7 +149,7 @@ export async function buildShots(renderer, ctx) {
     const hg = o.heatGlow ?? 0;
     pan.panMat.userData.uniforms.uHeatGlow.value = hg;
     pan.panMat.userData.uniforms.uHeatCenter.value.set(kf.position.x, 0, kf.position.z);
-    pan.heatLight.intensity = hg * 5; pan.heatLight.position.set(kf.position.x, 0.04, kf.position.z);
+    pan.heatLight.intensity = 0; pan.fill.groundColor.setRGB(0.5 + 0.9 * hg, 0.35 + 0.1 * hg, 0.22 - 0.12 * hg); pan.fill.intensity = 0.25 + 0.5 * hg;
     const contact = clamp(1 - (kf.position.y - KPOS.y) / 1.2, 0, 1);
     pan.panMat.userData.uniforms.uAo.value.set(kf.position.x, 0, kf.position.z, 0.42 * (o.aoScale ?? 1) * (0.6 + 0.4 * contact));
     const bi = o.bubbles ?? 1;
@@ -162,12 +163,12 @@ export async function buildShots(renderer, ctx) {
   // ---------------------------------------------------------------- S1a hook macro: tension push-in
   {
     const s = shotT('S1a_hook_macro');
-    const R = rigTimeline({ dist: 3.6, az: 30, el: 20, tx: 0, ty: 0.24, tz: 0, fov: 26, roll: -4 }, [
-      { at: 0, dur: 2.62, dist: 1.25, az: 14, el: 14, fov: 23, roll: 1.5, ease: 'power2.in' }
+    const R = rigTimeline({ dist: 5.2, az: 34, el: 22, tx: 0, ty: 0.26, tz: 0, fov: 24, roll: -4 }, [
+      { at: 0, dur: 2.62, dist: 2.05, az: 18, el: 15, fov: 21, roll: 1.5, ease: 'power2.in' }
     ]);
     shots.push({ ...s, scene: S, camera: cam, samples: 2,
-      pose(t) { const lt = t - s.start; const k = lt / 2.62; world(t, { tremble: 0.1 + 0.75 * Math.pow(k, 2.4), heatGlow: 0.05 * k }); applyRig(cam, R.seek(lt)); shake(cam, t, 0.001 + 0.003 * k); },
-      post(t) { return { exposure: 0.92, focus: camDist() - 0.1, aperture: 24, bloom: 0.07, vignette: 0.34, temperature: 0.12, contrast: 1.12, saturation: 1.26 }; }
+      pose(t) { const lt = t - s.start; const k = lt / 2.62; world(t, { tremble: 0.1 + 0.75 * Math.pow(k, 2.4) }); applyRig(cam, R.seek(lt)); shake(cam, t, 0.001 + 0.003 * k); },
+      post(t) { return { exposure: 0.9, focus: camDist() - 0.12, aperture: 22, bloom: 0.07, vignette: 0.34, temperature: 0.12, contrast: 1.12, saturation: 1.26 }; }
     });
   }
   // ---------------------------------------------------------------- S1b "معصبة كذا": snap zoom + violent tremble
@@ -176,7 +177,7 @@ export async function buildShots(renderer, ctx) {
     shots.push({ ...s, scene: S, camera: cam, samples: 3, shutter: 0.6,
       pose(t) { const lt = t - s.start; const k = easeOut(clamp(lt / 0.12, 0, 1));
         world(t, { tremble: 1.7, heatGlow: 0.1 });
-        applyRig(cam, { dist: lerp(1.25, 0.92, k), az: 10, el: 16, tx: 0, ty: 0.26, tz: 0, fov: lerp(23, 17, k), roll: 3 });
+        applyRig(cam, { dist: lerp(2.05, 1.85, k), az: 12, el: 16, tx: 0, ty: 0.27, tz: 0, fov: lerp(21, 18, k), roll: 3 });
         shake(cam, t, 0.01, 22); },
       post(t) { const lt = t - s.start; return { exposure: 0.95, focus: camDist() - 0.1, aperture: 22, bloom: 0.08, vignette: 0.42, zoomBlur: lt < 0.1 ? 0.08 * (1 - lt / 0.1) : 0, temperature: 0.2, contrast: 1.16, saturation: 1.3 }; }
     });
@@ -212,8 +213,8 @@ export async function buildShots(renderer, ctx) {
   // ---------------------------------------------------------------- S2a "شوف": the kernel freezes, camera swings to the side
   {
     const s = shotT('S2a_look');
-    const R = rigTimeline({ dist: 1.5, az: 16, el: 17, tx: 0, ty: 0.25, tz: 0, fov: 24, roll: 0 }, [
-      { at: 0.0, dur: 0.75, dist: 1.35, az: -42, el: 24, ease: 'power3.out' }
+    const R = rigTimeline({ dist: 3.2, az: 16, el: 17, tx: 0, ty: 0.26, tz: 0, fov: 22, roll: 0 }, [
+      { at: 0.0, dur: 0.75, dist: 3.5, az: -42, el: 28, ease: 'power3.out' }
     ]);
     shots.push({ ...s, scene: S, camera: cam, samples: 2,
       pose(t) { const lt = t - s.start; world(s.start + lt * 0.1, { tremble: 0 }); applyRig(cam, R.seek(lt)); },
@@ -231,7 +232,7 @@ export async function buildShots(renderer, ctx) {
         if (lt < DIVE) {
           const k = clamp(lt / DIVE, 0, 1);
           world(t, {});
-          applyRig(cam, { dist: lerp(1.35, 0.04, easeIn(k)), az: lerp(-42, -55, k), el: lerp(24, 48, k), tx: 0, ty: 0.26, tz: 0, fov: lerp(24, 40, k), roll: 0 });
+          applyRig(cam, { dist: lerp(3.5, 0.04, easeIn(k)), az: lerp(-42, -55, k), el: lerp(28, 48, k), tx: 0, ty: 0.26, tz: 0, fov: lerp(22, 40, k), roll: 0 });
           cam.getWorldDirection(fwd);
           P.setFromNormalAndCoplanarPoint(fwd, cam.position.clone().addScaledVector(fwd, 0.05));
           world(t, { cap: camDist() < 0.5 ? P : null, keyI: 3.0 });
@@ -242,7 +243,7 @@ export async function buildShots(renderer, ctx) {
           world(t, {});
           P.setFromNormalAndCoplanarPoint(fwd, kf.position.clone().addScaledVector(fwd, -0.02));
           world(t, { cap: P, keyI: 3.0 });
-          applyRig(cam, { dist: lerp(0.12, 1.6, k2), az: lerp(-55, -24, k2), el: lerp(48, 42, k2), tx: 0, ty: 0.26, tz: 0, fov: lerp(40, 26, k2), roll: lerp(0, -4, k2) });
+          applyRig(cam, { dist: lerp(0.12, 3.1, easeOut(k2)), az: lerp(-55, -30, k2), el: lerp(48, 44, k2), tx: 0, ty: 0.26, tz: 0, fov: lerp(40, 24, k2), roll: lerp(0, -4, k2) });
         }
       },
       post(t) { const lt = t - s.start; return { exposure: 0.98, focus: Math.max(0.12, camDist() - 0.04), aperture: lt < DIVE ? 8 : 16, bloom: 0.07, vignette: 0.3, saturation: 1.18, contrast: 1.08, zoomBlur: lt > 0.35 && lt < 0.65 ? 0.07 * Math.sin((lt - 0.35) / 0.3 * Math.PI) : 0 }; },
@@ -255,8 +256,8 @@ export async function buildShots(renderer, ctx) {
   // =========================================================== MICRO WORLD (S2c): flight through the starch
   const micro = new THREE.Scene();
   micro.environment = makeStudioEnv(renderer, ENV_PRESETS.interiorAmber); micro.environmentIntensity = 0.8;
-  micro.background = new THREE.Color(0.45, 0.24, 0.08);
-  micro.fog = new THREE.FogExp2(new THREE.Color(0.62, 0.36, 0.13), 0.085);
+  micro.background = new THREE.Color(1.35, 0.86, 0.42);
+  micro.fog = new THREE.FogExp2(new THREE.Color(1.1, 0.68, 0.3), 0.075);
   const tunnel = (z) => new THREE.Vector3(0.25 * Math.sin(z * 0.45), 0.2 * Math.sin(z * 0.31 + 1.0), z);
   const SW = buildStarchWorld({ box: [9, 7, 16], carve: (p) => { const c = tunnel(p.z); return Math.hypot(p.x - c.x, p.y - c.y) < 1.15 && p.z < 0.5; } });
   micro.add(SW.granules, SW.droplets);
@@ -281,7 +282,7 @@ export async function buildShots(renderer, ctx) {
         mLamp.position.copy(c).add(new THREE.Vector3(0.3, 0.4, 0.2));
         SW.droplets.userData.update(t, smoothstep(0.55, 0.75, k)); },
       post(t) { const lt = t - s.start; const fd = mcam.position.distanceTo(hero.p);
-        return { exposure: 1.0, focus: fd, aperture: 18, bloom: 0.12, bloomThreshold: 1.0, vignette: 0.38, saturation: 1.12, contrast: 1.06, flash: Math.max(0, 1 - lt / 0.12) * 0.4, flashColor: [1, 0.85, 0.6] }; },
+        return { exposure: 0.95, focus: fd, aperture: 9, bloom: 0.1, bloomThreshold: 1.1, vignette: 0.38, saturation: 1.12, contrast: 1.06, flash: Math.max(0, 1 - lt / 0.12) * 0.4, flashColor: [1, 0.85, 0.6] }; },
       labels(t) { const lt = t - s.start; if (lt < 1.25) return []; return [{ id: 'water', text: 'الموية', world: hero.p.clone(), side: 'right', opacity: clamp((lt - 1.25) / 0.18, 0, 1), color: 'blue' }]; }
     });
   }
@@ -289,7 +290,7 @@ export async function buildShots(renderer, ctx) {
   // ---------------------------------------------------------------- S3a "ولما تسخنها": heat source below, glowing pan + haze
   {
     const s = shotT('S3a_heat');
-    const R = rigTimeline({ dist: 2.3, az: 62, el: 3.5, tx: 0, ty: 0.2, tz: 0, fov: 30, roll: 0 }, [{ at: 0, dur: 1.04, dist: 1.8, az: 50, el: 6, ease: 'power1.inOut' }]);
+    const R = rigTimeline({ dist: 3.6, az: 62, el: 3.5, tx: 0, ty: 0.22, tz: 0, fov: 30, roll: 0 }, [{ at: 0, dur: 1.04, dist: 3.0, az: 50, el: 6, ease: 'power1.inOut' }]);
     shots.push({ ...s, scene: S, camera: cam, samples: 2,
       pose(t) { const lt = t - s.start; const k = clamp(lt / 0.8, 0, 1); world(t, { tremble: 0.12, heatGlow: 0.15 + 0.85 * easeInOut(k), bubbles: 1 + 0.6 * k, keyI: 2.2 }); applyRig(cam, R.seek(lt)); },
       post(t) { const lt = t - s.start; return { exposure: 0.95, focus: camDist(), aperture: 16, bloom: 0.12, heat: 1.0 + lt, heatRect: [0, 0.0, 1, 0.7], heatScale: 14, vignette: 0.34, temperature: 0.35, saturation: 1.2, contrast: 1.1 }; }
@@ -320,11 +321,11 @@ export async function buildShots(renderer, ctx) {
         const o = { tremble: 0.08 + 0.15 * k, heatGlow: 1.0, thermal: 0.1 + k * 0.9, cutDrops: true, vapor: true, keyI: 2.8, bubbles: 1.4, innerGlow: 0.1 * k };
         world(t, o); world(t, { ...o, cap: cutawayPlane() });
         placeCutDrops(t, smoothstep(0.05, 0.9, k));
-        const vu = vapor.material.uniforms; vu.uTime.value = t; vu.uEmit.value = smoothstep(0.08, 0.55, k); vu.uUp.value.set(0, 1, 0); vu.uRise.value = 0.55; vu.uSize.value = 0.14; vu.uAlpha.value = 0.55;
+        const vu = vapor.material.uniforms; vu.uTime.value = t; vu.uEmit.value = smoothstep(0.08, 0.55, k); vu.uUp.value.set(0, 1, 0); vu.uRise.value = 0.6; vu.uSize.value = 0.075; vu.uAlpha.value = 0.4;
         // camera above the cut face, crown pointing up in frame
         const crown = new THREE.Vector3(0, 1, 0).applyQuaternion(kf.quaternion).setY(0).normalize();
         const side = new THREE.Vector3().crossVectors(crown, new THREE.Vector3(0, 1, 0));
-        cam.position.copy(kf.position).addScaledVector(new THREE.Vector3(0, 1, 0), lerp(1.75, 1.55, k)).addScaledVector(crown, lerp(-0.95, -0.75, k)).addScaledVector(side, lerp(0.25, -0.2, k));
+        cam.position.copy(kf.position).addScaledVector(new THREE.Vector3(0, 1, 0), lerp(2.9, 2.6, k)).addScaledVector(crown, lerp(-1.3, -1.05, k)).addScaledVector(side, lerp(0.3, -0.25, k));
         cam.up.copy(crown); cam.lookAt(kf.position.x, kf.position.y + 0.02, kf.position.z);
         cam.rotateZ(D2R(lerp(2, -3, k)));
         if (cam.fov !== 30) { cam.fov = 30; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); },
@@ -338,28 +339,39 @@ export async function buildShots(renderer, ctx) {
   function ghostWorld(t, extra = {}) {
     const p = smoothstep(10.8, 15.6, t);
     world(t, { solid: false, ghost: true, steam: true, tremble: 0.12 + 0.9 * p, bulge: 0.2 + 0.8 * p, heatGlow: 1.0, innerGlow: 0.2 + 0.6 * p, bubbles: 1.4, ...extra });
-    const u = steam.material.uniforms; u.uTravel.value = travelAt(t); u.uTime.value = t; u.uSize.value = 0.05 + 0.02 * p; u.uHot.value = p; u.uFill.value = 0.82 + 0.06 * p;
+    const u = steam.material.uniforms; u.uTravel.value = travelAt(t); u.uTime.value = t; u.uSize.value = 0.026 + 0.01 * p; u.uHot.value = p; u.uFill.value = 0.82 + 0.06 * p;
   }
   {
     const s = shotT('S3c_trapped');
-    const R = rigTimeline({ dist: 1.5, az: 30, el: 22, tx: 0, ty: 0.26, tz: 0, fov: 26, roll: 0 }, [{ at: 0, dur: 2.38, dist: 1.25, az: -20, el: 30, roll: -3, ease: 'sine.inOut' }]);
+    const R = rigTimeline({ dist: 4.4, az: 30, el: 24, tx: 0, ty: 0.26, tz: 0, fov: 26, roll: 0 }, [{ at: 0, dur: 2.38, dist: 3.7, az: -20, el: 32, roll: -3, ease: 'sine.inOut' }]);
     shots.push({ ...s, scene: S, camera: cam, samples: 3, shutter: 0.6,
       pose(t) { ghostWorld(t); applyRig(cam, R.seek(t - s.start)); },
-      post(t) { return { exposure: 0.95, focus: camDist(), aperture: 14, bloom: 0.14, bloomThreshold: 0.9, heat: 0.5, heatRect: [0, 0, 1, 0.45], vignette: 0.34, saturation: 1.15, contrast: 1.1 }; },
+      post(t) { return { exposure: 0.95, focus: camDist(), aperture: 10, bloom: 0.12, bloomThreshold: 1.0, heat: 0.5, heatRect: [0, 0, 1, 0.45], vignette: 0.34, saturation: 1.15, contrast: 1.1 }; },
       labels(t) { const lt = t - s.start; return [{ id: 'hull2', text: 'القشرة', world: kernelWorld(0.36, -0.05, 0.05), side: 'right', opacity: clamp((lt - 1.4) / 0.2, 0, 1) }]; }
     });
   }
   // ---------------------------------------------------------------- S4a "ويزيد الضغط": gauge slides in, needle climbs
-  function placeGauge(scale, pos, look) { gauge.scale.setScalar(scale); gauge.position.copy(pos); gauge.up.set(0, 1, 0); gauge.lookAt(look); gauge.rotateX(Math.PI / 2); gauge.updateMatrixWorld(true); }
+  // gauge screwed into the top of the kernel (stem down into the hull, dial facing the camera)
+  const GSTEM = new THREE.Vector3(0, -0.26, 1.42);
+  function mountGauge(scale, camPos) {
+    const Z = new THREE.Vector3(0, -1, 0);
+    const Y = new THREE.Vector3().subVectors(camPos, kf.position).setY(0).normalize();
+    const X = new THREE.Vector3().crossVectors(Y, Z).normalize();
+    const M = new THREE.Matrix4().makeBasis(X, Y, Z);
+    const tip = kernelWorld(0.02, 0.06, 0.2);
+    const off = GSTEM.clone().multiplyScalar(scale).applyMatrix4(M);
+    gauge.quaternion.setFromRotationMatrix(M); gauge.scale.setScalar(scale);
+    gauge.position.copy(tip).sub(off); gauge.updateMatrixWorld(true);
+  }
   const gaugeValue = (t) => clamp(0.1 + 0.42 * smoothstep(13.2, 14.1, t) + 0.25 * smoothstep(14.28, 14.95, t) + 0.21 * smoothstep(14.97, 15.55, t) + 0.012 * Math.sin(t * 70) * smoothstep(14.5, 15.5, t), 0, 1.0);
   {
     const s = shotT('S4a_gauge');
     shots.push({ ...s, scene: S, camera: cam, samples: 2,
       pose(t) { const lt = t - s.start; ghostWorld(t, { gauge: true });
-        applyRig(cam, { dist: lerp(2.3, 2.05, lt / 1.08), az: 10, el: 14, tx: 0.42, ty: 0.42, tz: 0, fov: 30, roll: 2 });
-        const slide = easeOut(clamp(lt / 0.3, 0, 1));
-        const gp = new THREE.Vector3(1.0, 0.66, 0.3).lerp(new THREE.Vector3(2.2, 0.8, -0.3), 1 - slide);
-        placeGauge(0.36, gp, cam.position);
+        applyRig(cam, { dist: lerp(3.6, 3.2, lt / 1.08), az: 14, el: 12, tx: 0, ty: 0.62, tz: 0, fov: 28, roll: 2 });
+        const drop = 1 - easeOut(clamp(lt / 0.22, 0, 1));
+        mountGauge(0.3, cam.position); gauge.position.y += drop * 1.2;
+        gauge.updateMatrixWorld(true);
         gauge.userData.setValue(gaugeValue(t)); },
       post(t) { return { exposure: 0.96, focus: cam.position.distanceTo(gauge.position), aperture: 10, bloom: 0.1, vignette: 0.32, saturation: 1.15, contrast: 1.1, heat: 0.4, heatRect: [0, 0, 1, 0.4] }; }
     });
@@ -370,7 +382,7 @@ export async function buildShots(renderer, ctx) {
     shots.push({ ...s, scene: S, camera: cam, samples: 3, shutter: 0.6,
       pose(t) { const lt = t - s.start; const k = lt / (s.end - s.start);
         world(t, { tremble: 1.0 + 0.5 * k, bulge: 0.9, crack: 0.2 + 0.4 * k, heatGlow: 1.0, innerGlow: 0.35, bubbles: 1.6 });
-        applyRig(cam, { dist: lerp(1.3, 0.95, easeIn(k)), az: lerp(-30, -16, k), el: 22, tx: 0, ty: 0.28, tz: 0, fov: 24, roll: -6 }); shake(cam, t, 0.006, 20); },
+        applyRig(cam, { dist: lerp(2.7, 2.0, easeIn(k)), az: lerp(-30, -16, k), el: 22, tx: 0, ty: 0.28, tz: 0, fov: 22, roll: -6 }); shake(cam, t, 0.006, 20); },
       post(t) { return { exposure: 0.96, focus: camDist() - 0.1, aperture: 22, bloom: 0.1, vignette: 0.38, heat: 0.8, heatRect: [0, 0, 1, 0.5], saturation: 1.25, contrast: 1.14 }; }
     });
   }
@@ -379,11 +391,11 @@ export async function buildShots(renderer, ctx) {
     const s = shotT('S4c_in');
     shots.push({ ...s, scene: S, camera: cam, samples: 3, shutter: 0.7,
       pose(t) { const lt = t - s.start;
-        if (lt < 0.22) { ghostWorld(t); applyRig(cam, { dist: 1.0 - lt, az: -60 + lt * 60, el: 35, tx: 0, ty: 0.26, tz: 0, fov: 26, roll: 8 }); shake(cam, t, 0.01, 25); }
-        else if (lt < 0.44) { ghostWorld(t, { gauge: true }); applyRig(cam, { dist: 0.62, az: 4, el: 10, tx: 1.0, ty: 0.66, tz: 0.3, fov: 26, roll: -5 }); placeGauge(0.36, new THREE.Vector3(1.0, 0.66, 0.3), cam.position); gauge.userData.setValue(gaugeValue(t)); shake(cam, t, 0.012, 30); }
+        if (lt < 0.22) { ghostWorld(t); applyRig(cam, { dist: 3.6 - lt * 3, az: -60 + lt * 60, el: 35, tx: 0, ty: 0.26, tz: 0, fov: 26, roll: 8 }); shake(cam, t, 0.01, 25); }
+        else if (lt < 0.44) { ghostWorld(t, { gauge: true }); applyRig(cam, { dist: 3, az: 14, el: 12, tx: 0, ty: 0.62, tz: 0, fov: 28 }); mountGauge(0.3, cam.position); const gc = gauge.position.clone(); applyRig(cam, { dist: 1.05, az: 14, el: 8, tx: gc.x, ty: gc.y, tz: gc.z, fov: 26, roll: -5 }); gauge.userData.setValue(gaugeValue(t)); shake(cam, t, 0.012, 30); }
         else { const k = (lt - 0.44) / 0.23; world(t, { tremble: 1.8, bulge: 1.0, crack: 0.6 + 0.35 * k, heatGlow: 1.0, innerGlow: 0.5, bubbles: 1.6 });
           const rp = rupturePoint();
-          applyRig(cam, { dist: lerp(0.75, 0.55, k), az: -10, el: 40, tx: rp.x, ty: rp.y, tz: rp.z, fov: 22, roll: 4 }); shake(cam, t, 0.01, 28); } },
+          applyRig(cam, { dist: lerp(1.4, 1.1, k), az: -10, el: 40, tx: rp.x, ty: rp.y, tz: rp.z, fov: 22, roll: 4 }); shake(cam, t, 0.01, 28); } },
       post(t) { const lt = t - s.start; let focus = camDist(); if (lt >= 0.22 && lt < 0.44) focus = cam.position.distanceTo(gauge.position); if (lt >= 0.44) focus = cam.position.distanceTo(rupturePoint());
         return { exposure: 0.97, focus, aperture: 18, bloom: 0.12, vignette: 0.4, saturation: 1.25, contrast: 1.15, heat: 0.6, heatRect: [0, 0, 1, 0.5], flash: (lt < 0.03 || (lt > 0.22 && lt < 0.25) || (lt > 0.44 && lt < 0.47)) ? 0.12 : 0 }; }
     });
@@ -394,7 +406,7 @@ export async function buildShots(renderer, ctx) {
     shots.push({ ...s, scene: S, camera: cam, samples: 2,
       pose(t) { const lt = t - s.start; world(15.6 + lt * 0.05, { tremble: 0.06, bulge: 1.05, crack: 0.97, heatGlow: 0.9, innerGlow: 0.6, bubbles: 0.5 });
         const rp = rupturePoint();
-        applyRig(cam, { dist: lerp(0.62, 0.5, lt / 0.3), az: -14, el: 38, tx: rp.x, ty: rp.y, tz: rp.z, fov: 22, roll: 2 }); },
+        applyRig(cam, { dist: lerp(1.15, 1.0, lt / 0.3), az: -14, el: 38, tx: rp.x, ty: rp.y, tz: rp.z, fov: 22, roll: 2 }); },
       post(t) { return { exposure: 0.85, focus: cam.position.distanceTo(rupturePoint()), aperture: 20, bloom: 0.08, vignette: 0.52, saturation: 1.05, contrast: 1.18 }; }
     });
   }
@@ -416,14 +428,14 @@ export async function buildShots(renderer, ctx) {
       pose(t) { const lt = t - s.start; const bt = boomBT(lt); const k = lt / boomDur;
         const az = lerp(-40, 150, easeInOut(k)), el = lerp(12, 20, k);
         const ky = boomY(lt);
-        applyRig(cam, { dist: lerp(2.2, 3.4, easeOut(clamp(lt / 1.2, 0, 1))), az, el, tx: 0, ty: ky + 0.1, tz: 0, fov: 30, roll: lerp(-6, 4, k) });
+        applyRig(cam, { dist: lerp(3.4, 7.4, easeOut(clamp(lt / 1.6, 0, 1))), az, el, tx: 0, ty: ky + 0.15, tz: 0, fov: 30, roll: lerp(-6, 4, k) });
         const camDir = new THREE.Vector3().subVectors(new THREE.Vector3(0, ky, 0), cam.position).setY(0).normalize();
-        world(t, { solid: false, burst: true, spray: true, backDisc: true, rimI: 9.5, rimPos: camDir.clone().multiplyScalar(6).setY(3), keyI: 2.4, heatGlow: 0.6, bubbles: 1, quat: boomQuat(lt), pos: new THREE.Vector3(0, ky, 0) });
+        world(t, { solid: false, burst: true, spray: true, backDisc: true, rimI: 7, rimPos: camDir.clone().multiplyScalar(6).setY(3), keyI: 2.6, heatGlow: 0.6, bubbles: 1, quat: boomQuat(lt), pos: new THREE.Vector3(0, ky, 0) });
         burst.set(bt, s.start + lt * 0.25); spray.material.uniforms.uBT.value = bt;
-        backDisc.position.copy(kf.position).addScaledVector(camDir, 8).add(new THREE.Vector3(0, 1.6, 0)); backDisc.scale.setScalar(5.5); backDisc.lookAt(cam.position); backDisc.material.uniforms.uI.value = 5;
+        backDisc.position.copy(kf.position).addScaledVector(camDir, 8).add(new THREE.Vector3(0, 1.6, 0)); backDisc.scale.setScalar(5.5); backDisc.lookAt(cam.position); backDisc.material.uniforms.uI.value = 2.6;
         shake(cam, t, lt < 0.25 ? 0.02 * (1 - lt / 0.25) : 0.0012, 14); },
       post(t) { const lt = t - s.start; const sp = backDisc.position.clone().project(cam);
-        return { exposure: 0.98, focus: camDist() - 0.2, aperture: 12, bloom: 0.16, bloomThreshold: 1.0, flash: Math.max(0, 1 - lt / 0.1), godray: 0.45, godrayPos: [sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5], godrayDecay: 0.965, vignette: 0.3, saturation: 1.18, contrast: 1.1, temperature: 0.1 }; }
+        return { exposure: 0.9, focus: camDist() - 0.3, aperture: 12, bloom: 0.1, bloomThreshold: 1.1, flash: Math.max(0, 1 - lt / 0.1), godray: 0.3, godrayPos: [sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5], godrayDecay: 0.965, vignette: 0.3, saturation: 1.18, contrast: 1.14, temperature: 0.1 }; }
     });
   }
   // ---------------------------------------------------------------- S4f speed ramp back to real time: the popcorn drops and bounces
@@ -449,7 +461,7 @@ export async function buildShots(renderer, ctx) {
         let sq = 0; landImpacts.forEach((ti, i) => { const d = lt - ti; if (d > -0.004) sq += Math.exp(-Math.pow(d / 0.03, 2)) * 0.1 * Math.pow(E, i); });
         kf.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5); kf.updateMatrixWorld(true);
         const k = clamp(lt / (s.end - s.start), 0, 1);
-        applyRig(cam, { dist: lerp(3.6, 5.2, easeOut(k)), az: lerp(150, 168, k), el: lerp(18, 14, k), tx: kf.position.x * 0.7, ty: lerp(KPOS.y + APEX * 0.7, 0.9, easeInOut(clamp(lt / 0.5, 0, 1))), tz: kf.position.z * 0.7, fov: 32, roll: lerp(4, 0, k) });
+        applyRig(cam, { dist: lerp(7.4, 8.0, easeOut(k)), az: lerp(150, 162, k), el: lerp(20, 15, k), tx: kf.position.x * 0.7, ty: lerp(KPOS.y + APEX + 0.15, 1.25, easeInOut(clamp(lt / 0.45, 0, 1))), tz: kf.position.z * 0.7, fov: 30, roll: lerp(4, 0, k) });
         const firstHit = landImpacts[0]; if (lt > firstHit) shake(cam, t, 0.004 * Math.exp(-(lt - firstHit) * 12), 30); },
       post(t) { const lt = t - s.start; return { exposure: 0.95, focus: camDist(), aperture: 10, bloom: 0.08, vignette: 0.3, saturation: 1.18, contrast: 1.08 }; }
     });

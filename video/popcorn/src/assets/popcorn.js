@@ -184,8 +184,8 @@ export function makePopcornMaterial(opts = {}) {
           float foam = pcFoam(p + 3.0);
           vec3 white = vec3(0.98, 0.955, 0.90);
           vec3 cream = vec3(0.98, 0.83, 0.52);
-          float yel = clamp(vCrease*1.2 + (1.0-vAO)*0.9 + snoise(p*3.0)*0.12, 0.0, 1.0);
-          vec3 c = mix(white, cream, yel*0.75);
+          float yel = clamp(vCrease*0.9 + (1.0-vAO)*0.5 + snoise(p*3.0)*0.12, 0.0, 1.0);
+          vec3 c = mix(white, cream, yel*0.5);
           c *= 0.93 + 0.07*foam;
           // hull fragments clinging near the base (patchy amber skin)
           vec3 hv = voronoi3(p*5.0 + 11.0);
@@ -198,7 +198,7 @@ export function makePopcornMaterial(opts = {}) {
           c = mix(c, hullC, max(gHull, tip*uHullTint));
           // molten phase (fresh, glossy, translucent starch)
           c = mix(c, vec3(1.0, 0.92, 0.72), uMolten*0.6);
-          diffuseColor.rgb = c * (0.55 + 0.45*vAO);
+          diffuseColor.rgb = c * (0.68 + 0.32*vAO);
         }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = mix(mix(0.62, 0.42, uButter), 0.22, max(gHull, uMolten*0.8));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

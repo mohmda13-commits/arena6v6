@@ -37,6 +37,7 @@ await page.waitForFunction(() => window.__engineReady === true || window.__engin
 const err = await page.evaluate(() => window.__engineError);
 if (err) { console.error('engine error', err); process.exit(1); }
 if (args.lab) await page.evaluate((l) => { window.__lab = l; }, args.lab);
+if (args.labvars) await page.evaluate((v) => Object.assign(window, JSON.parse(v)), args.labvars);
 await page.evaluate(([w, h, q]) => window.engineInit(w, h, q), [W, H, args.quality || 'final']);
 if (args.rig) await page.evaluate((r) => { window.__rigOverride = JSON.parse(r); }, args.rig);
 if (args.post) await page.evaluate((r) => { window.__postOverride = JSON.parse(r); }, args.post);

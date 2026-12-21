@@ -45,14 +45,14 @@ export function buildStarchWorld({ box = [9, 7, 16], seed = 17, detail = 3, carv
   geo.setIndex(I);
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
-  const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.32, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.15, sheen: 0.4, sheenColor: new THREE.Color(1, 0.9, 0.7), envMapIntensity: 0.9 });
+  const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.25, sheen: 0.2, sheenColor: new THREE.Color(1, 0.9, 0.7), envMapIntensity: 0.9 });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP2;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP2 = (modelMatrix*vec4(transformed,1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vWP2;\n${NOISE}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { vec3 p = vWP2*7.0; float h = snoise(p)*0.5 + snoise(p*2.7)*0.25; vec3 dx = dFdx(vWP2), dy = dFdy(vWP2); float hx = dFdx(h), hy = dFdy(h);
-          vec3 r1 = cross(dy, normal), r2 = cross(normal, dx); float det = dot(dx, r1); normal = normalize(abs(det)*normal - sign(det)*(hx*r1+hy*r2)*0.25); }`)
+        { vec3 p = vWP2*2.2; float h = snoise(p)*0.6 + snoise(p*2.7)*0.2; vec3 dx = dFdx(vWP2), dy = dFdy(vWP2); float hx = dFdx(h), hy = dFdy(h);
+          vec3 r1 = cross(dy, normal), r2 = cross(normal, dx); float det = dot(dx, r1); normal = normalize(abs(det)*normal - sign(det)*(hx*r1+hy*r2)*0.05); }`)
       .replace('#include <opaque_fragment>', `{ vec3 V = normalize(-vViewPosition); float f = pow(1.0-saturate(dot(normal,V)), 2.0);
           outgoingLight += diffuseColor.rgb*vec3(1.0,0.62,0.25)*f*0.9 + diffuseColor.rgb*vec3(1.0,0.7,0.35)*0.12; }
         #include <opaque_fragment>`);
@@ -77,7 +77,7 @@ export function buildStarchWorld({ box = [9, 7, 16], seed = 17, detail = 3, carv
   dMat.onBeforeCompile = (sh) => {
     sh.uniforms.uGlow = dMat.userData.uGlow = { value: 0.6 };
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlow;')
-      .replace('#include <opaque_fragment>', `{ vec3 V = normalize(-vViewPosition); float f = pow(1.0-saturate(dot(normal,V)), 3.0); outgoingLight += vec3(0.25,0.55,1.0)*f*uGlow*2.2 + vec3(0.3,0.6,1.0)*uGlow*0.12; }\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `{ vec3 V = normalize(-vViewPosition); float f = pow(1.0-saturate(dot(normal,V)), 3.0); outgoingLight = outgoingLight*(1.0 - 0.55*smoothstep(0.35, 0.85, f)) + vec3(0.3,0.62,1.0)*pow(f,4.0)*uGlow*2.5; }\n#include <opaque_fragment>`);
   };
   const droplets = new THREE.InstancedMesh(dGeo, dMat, drops.length);
   const m4 = new THREE.Matrix4();

@@ -49,7 +49,7 @@ export function makeTrappedSteam(count = 1400, seed = 5) {
       uniform float uAlpha, uHot; uniform vec3 uColor; varying float vA; varying vec2 vR;
       void main(){ vec2 c = gl_PointCoord-0.5; float d = dot(c,c)*4.0; float a = exp(-d*3.0)*(1.0-smoothstep(0.8,1.0,d));
         vec3 col = mix(uColor, vec3(1.0,0.75,0.45), uHot*vR.x*0.6);
-        gl_FragColor = vec4(col*a*uAlpha*1.6, a*uAlpha); }`
+        gl_FragColor = vec4(col*a*uAlpha*1.1, a*uAlpha); }`
   });
   const pts = new THREE.Points(g, m); pts.frustumCulled = false;
   return pts;
@@ -194,7 +194,7 @@ export function makeGhostKernel() {
         vec3 col = alb*(0.35+1.6*f) + vec3(1.0,0.55,0.15)*f*0.8 + vec3(1.0,0.4,0.08)*uGlow*0.6;
         float spec = pow(max(dot(reflect(-V,N), normalize(vec3(-0.4,0.8,0.5))),0.0), 60.0);
         col += vec3(1.0)*spec*2.0;
-        float a = clamp(0.10 + f*0.85 + spec, 0.0, 1.0)*uOpacity;
+        float a = clamp(0.16 + f*0.85 + spec, 0.0, 1.0)*uOpacity;
         gl_FragColor = vec4(col, a); }`
   });
   const back = new THREE.Mesh(geometry, mk(THREE.BackSide)); back.renderOrder = 1;

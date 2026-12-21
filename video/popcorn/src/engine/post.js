@@ -61,7 +61,7 @@ export class Post {
     const px = (w, h) => new THREE.Vector2(1 / w, 1 / h);
     this.pAcc = pass(/* glsl */`
       uniform sampler2D tSrc; uniform float uW; in vec2 vUv; out vec4 o;
-      void main(){ o = vec4(texture(tSrc,vUv).rgb*uW, uW); }`,
+      void main(){ vec3 c = texture(tSrc,vUv).rgb; if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0); c = clamp(c, 0.0, 200.0); o = vec4(c*uW, uW); }`,
       { tSrc: { value: null }, uW: { value: 1 } },
       { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
 
@@ -259,7 +259,7 @@ export class Post {
   renderScene(scene, camera, n, poseFn) {
     const r = this.r;
     const pre = () => { if (scene.userData.preRender) { camera.updateMatrixWorld(); scene.userData.preRender(camera); } };
-    if (n <= 1) { poseFn(0, 1); pre(); r.setRenderTarget(this.sceneRT); r.render(scene, camera); return this.sceneRT.texture; }
+    if (n <= 1) { poseFn(0, 1); pre(); r.setRenderTarget(this.sceneRT); r.render(scene, camera); r.setRenderTarget(this.accRT); r.setClearColor(0x000000, 0); r.clear(true, false, false); this.pAcc.u.tSrc.value = this.sceneRT.texture; this.pAcc.u.uW.value = 1; this.draw(this.pAcc, this.accRT); return this.accRT.texture; }
     r.setRenderTarget(this.accRT); r.setClearColor(0x000000, 0); r.clear(true, false, false);
     // order so that the center sample is rendered last (its depth is kept for DOF)
     const order = []; const mid = Math.floor(n / 2);
