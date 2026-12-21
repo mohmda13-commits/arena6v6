@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<title>FORS — دموع الفضاء</title>
+<style>
+  @font-face { font-family: 'Cairo'; font-weight: 800; src: url('../assets/fonts/cairo-arabic-800-normal.woff2') format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200E, U+2010-2011, U+204F, U+2E41; }
+  @font-face { font-family: 'Cairo'; font-weight: 800; src: url('../assets/fonts/cairo-latin-800-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+2000-206F, U+2190-21FF; }
+  @font-face { font-family: 'Cairo'; font-weight: 900; src: url('../assets/fonts/cairo-arabic-900-normal.woff2') format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200E; }
+  @font-face { font-family: 'Inter'; font-weight: 800; src: url('../assets/fonts/inter-latin-800-normal.woff2') format('woff2'); }
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+  #stage { position: relative; width: 1080px; height: 1920px; transform-origin: 0 0; overflow: hidden; }
+  #gl { position: absolute; inset: 0; width: 1080px; height: 1920px; display: block; }
+  #ui { position: absolute; inset: 0; pointer-events: none; font-family: 'Cairo', sans-serif; font-weight: 800; direction: rtl; }
+  .logo-fors { position: absolute; top: 78px; left: 50%; width: 250px; transform: translateX(-50%); filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
+  .logo-saudi { position: absolute; top: 70px; right: 46px; width: 92px; filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
+  #cap { position: absolute; left: 70px; right: 70px; top: 1190px; text-align: center; line-height: 1.22; }
+  #cap .w { display: inline-block; color: #fff; font-size: 92px; -webkit-text-stroke: 16px #0b0f1a; paint-order: stroke fill;
+            text-shadow: 0 10px 22px rgba(0,0,0,.45); margin: 0 10px; transform-origin: 50% 70%; white-space: nowrap; }
+  #cap .w.y { color: #FFD21F; }
+  #cap .w.b { color: #3FA2F6; }
+  #cap .w.r { color: #FF4655; }
+  .chip { position: absolute; padding: 10px 34px 18px; border-radius: 26px; background: #0866C2; color: #fff; font-size: 64px;
+          box-shadow: 0 10px 30px rgba(8,102,194,.45), inset 0 -6px 0 rgba(0,0,0,.18); white-space: nowrap; transform-origin: 50% 50%; }
+  .chip.yellow { background: #FFD21F; color: #13294B; box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 -6px 0 rgba(0,0,0,.12); }
+  svg.fx { position: absolute; inset: 0; width: 1080px; height: 1920px; overflow: visible; }
+  #cta { position: absolute; left: 50%; top: 1500px; transform: translateX(-50%); display: flex; align-items: center; gap: 22px; direction: rtl;
+         background: #D7192A; color: #fff; font-size: 70px; padding: 14px 54px 24px; border-radius: 999px; box-shadow: 0 16px 40px rgba(215,25,42,.5), inset 0 -8px 0 rgba(0,0,0,.18); white-space: nowrap; }
+  #cta svg { width: 62px; height: 62px; margin-top: 10px; }
+  #hand { position: absolute; width: 120px; height: 120px; }
+</style>
+<script type="importmap">{ "imports": { "three": "../node_modules/three/build/three.module.js" } }</script>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl" width="1080" height="1920"></canvas>
+  <div id="ui"></div>
+</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
