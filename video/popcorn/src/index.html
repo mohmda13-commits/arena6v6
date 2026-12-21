@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<title>FORS — ليش الفشار ينفجر؟ (render page)</title>
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">
+{ "imports": {
+  "three": "/node_modules/three/build/three.module.js",
+  "three/addons/": "/node_modules/three/examples/jsm/",
+  "gsap": "/node_modules/gsap/index.js"
+} }
+</script>
+</head>
+<body>
+<script type="module">
+  import('./main.js').catch((e) => { window.__engineError = String(e && (e.stack || e.message) || e); });
+</script>
+</body>
+</html>
