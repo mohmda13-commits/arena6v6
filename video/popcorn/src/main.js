@@ -8,6 +8,7 @@ let R, post, director, W, H, pixels, flipped;
 
 window.engineInit = async (w, h, quality = 'final') => {
   W = w; H = h;
+  await Promise.all(['800 100px Cairo', '900 100px Cairo', '800 100px Inter', '700 100px Inter'].map((f) => document.fonts.load(f, 'الضغط 30 ريال')));
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   document.body.appendChild(canvas);

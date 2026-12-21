@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { makeStudioEnv, ENV_PRESETS } from './engine/env.js';
 import { buildPopcornGeometry, makePopcornMaterial } from './assets/popcorn.js';
 import { makeKernelMesh } from './assets/kernel.js';
+import { BurstRig } from './assets/burst.js';
 
 export async function buildLab(renderer, ctx, name) {
   const scene = new THREE.Scene();
@@ -29,11 +30,18 @@ export async function buildLab(renderer, ctx, name) {
       scene.add(mesh); items.push(mesh);
     });
   }
+  let burst = null;
+  if (name === 'burst') {
+    burst = new BurstRig(); burst.group.position.set(0, 1.4, 0); burst.group.rotation.y = -0.6;
+    burst.setLights(key.position.clone().normalize(), new THREE.Color(0xfff2e0).multiplyScalar(0.9), rim.position.clone().normalize(), new THREE.Color(0xffb070));
+    scene.add(burst.group);
+  }
   return {
     shots: [{
       start: 0, end: 100, scene, camera: cam, samples: 1,
       pose(t) {
         items.forEach((m, i) => (m.rotation.y = t * 0.8 + i));
+        if (burst) { burst.set(Math.min(1, t / 5), t); cam.position.set(1.0, 2.6, 6.5); cam.lookAt(0, 1.5, 0); return; }
         if (window.__labCam === 'close') { cam.position.set(0, 2.0, 4.2); cam.lookAt(0, 1.2, 0); } else { cam.position.set(0, 3.2, 8.5); cam.lookAt(0, 1.0, -1.2); }
       },
       post() { return { aperture: 0, bloom: 0.04, exposure: 1.0 }; }
