@@ -84,7 +84,7 @@ function unpack(px, m) {       // undo 2-D delta + zigzag, planes stacked vertic
   }
   return h;
 }
-const FILES = { 'world.json': 241e3, 'h_core.png': 1919e3, 'h_outer.png': 831e3, 'albedo.webp': 2917e3, 'far.webp': 381e3, 'masks.webp': 432e3, 'map.webp': 119e3, 'gravel.webp': 550e3, 'rock.webp': 650e3, 'leaf.png': 300e3, 'crag.png': 190e3, 'trees.bin': 136e3 };
+const FILES = { 'world.json': 241e3, 'h_core.png': 1919e3, 'h_outer.png': 831e3, 'albedo.webp': 2917e3, 'far.webp': 381e3, 'masks.webp': 432e3, 'map.webp': 119e3, 'gravel.webp': 550e3, 'rock.webp': 650e3, 'leaf.png': 300e3, 'crag.png': 190e3, 'trees.json': 378e3 };
 export async function load(progress) {
   const total = Object.values(FILES).reduce((a, b) => a + b); let got = 0; const f = {};
   await Promise.all(Object.keys(FILES).map(async k => { f[k] = await bytes(k, n => { got += n; progress(Math.min(.8, got / total * .8), 'تحميل صور وتضاريس خلص'); }); }));
@@ -92,7 +92,7 @@ export async function load(progress) {
   W.meta = JSON.parse(new TextDecoder().decode(f['world.json']));
   const [hc, ho, alb, far, msk, map, gra, roc, leaf, crag] = await Promise.all([bitmap(f['h_core.png'], 'image/png'), bitmap(f['h_outer.png'], 'image/png'), ...['albedo.webp', 'far.webp', 'masks.webp', 'map.webp', 'gravel.webp', 'rock.webp'].map(k => bitmap(f[k], 'image/webp')), bitmap(f['leaf.png'], 'image/png'), bitmap(f['crag.png'], 'image/png')]);
   W.hc = unpack(pixels(hc), W.meta.core); W.ho = unpack(pixels(ho), W.meta.outer); hc.close(); ho.close();
-  W.map = map; W.albedoCPU = pixels(map); W.trees = new Uint16Array(f['trees.bin']);
+  W.map = map; W.albedoCPU = pixels(map); W.trees = new Uint16Array(JSON.parse(new TextDecoder().decode(f['trees.json'])).flat());
   const mk = pixels(msk); W.mask = mk; W.maskN = 2048;
   W.tAlb = tex(alb, true); W.tFar = tex(far, true); W.tGravel = tex(gra, false, true); W.tRock = tex(roc, false, true); W.tLeaf = tex(leaf, true);
   progress(.88, 'بناء الجبال'); await 0;

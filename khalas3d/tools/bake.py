@@ -110,7 +110,8 @@ meta.update(roads=[dict(w=a['w'],p=int(a['paved']),pts=[[round(x-X0,1),round(Y1-
  buildings=[[round(x-X0,1),round(Y1-y,1),round(an,3),round(l,1),round(w_,1)] for x,y,an,l,w_ in B], border=[L(P) for P in M['poly']],
  places=[dict(n=n_,t=t_,p=L(M[k_])) for n_,t_,k_ in(('مسجد أم عايد','mosque','mosque'),('خلص','village','khalas'),('إطلالة خلص','view','viewpoint'),('خلص، المعلم التاريخي','site','fort'),('بير العيزره','well','bir'),('رجا بن براك','site','raja'),('مزرعة أبناء محمد مرشد الترجمي','farm','farm'),('منتزه السحاب','park','sahab'),('مدسوس','village','madsus'))]
  +[dict(n='فم لبيد',t='village',p=L((538430,2634370))),dict(n='الدوارة',t='village',p=L((536070,2634131)))])
-T.tofile(f'{OUT}/trees.bin'); json.dump(meta,open(f'{OUT}/world.json','w'),ensure_ascii=False,separators=(',',':'))
+open(f'{OUT}/trees.json','w').write('[\n'+',\n'.join('[%d,%d,%d]'%tuple(t) for t in T)+'\n]\n');   # x m, z m, crown*16
+json.dump(meta,open(f'{OUT}/world.json','w'),ensure_ascii=False,separators=(',',':'))
 Image.fromarray((np.clip(enc(np.clip(cv2.resize(A,(1024,1024),interpolation=cv2.INTER_AREA)*1.8,0,1)),0,1)*255).astype(np.uint8)).save(f'{OUT}/map.webp',quality=80)
 np.save('core_final.npy',core)
 gy,gx=np.gradient(core,8.); nz=1/np.sqrt(1+gx**2+gy**2); hs=np.clip((-gx*-.6+-gy*-.45*1+.66)*nz,0,1); cv2.imwrite('hs.jpg',(hs[500:1300,500:1700]*255).astype(np.uint8))
