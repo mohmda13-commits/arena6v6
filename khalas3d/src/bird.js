@@ -1,0 +1,81 @@
+// House sparrow (عصفور دوري), modelled at true proportions and flown with a simple, forgiving flight model.
+// Local axes: +z forward, +x left, +y up. Built 1 unit = 1 body length (16 cm) and drawn at a chase-camera friendly size.
+import * as THREE from 'three';
+import { G, H, world, normalAt, clamp, lerp, smooth, damp, rng, LIMIT } from './core.js';
+import { Mesh, V3, canvasTex } from './geo.js';
+
+const featherTex = () => canvasTex(128, 512, (x, w, h) => {      // one flight feather: shaft up the middle, tip at the top
+  const r = rng(3); x.beginPath(); x.moveTo(w * .47, h - 2); x.bezierCurveTo(w * .02, h * .82, w * .04, h * .2, w * .42, 6); x.quadraticCurveTo(w * .55, -2, w * .66, 14); x.bezierCurveTo(w * .98, h * .22, w * .95, h * .8, w * .55, h - 2); x.closePath(); x.save(); x.clip(); const g = x.createLinearGradient(0, 0, w, 0); g.addColorStop(0, '#c9a27a'); g.addColorStop(.13, '#8a5f40'); g.addColorStop(.3, '#4a3728'); g.addColorStop(.8, '#3b2d22'); g.addColorStop(1, '#5a4433'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 260; i++) { const y = r() * h, s = r() < .5 ? -1 : 1; x.strokeStyle = `rgba(${r() < .5 ? '20,14,10' : '190,160,130'},${.05 + r() * .13})`; x.lineWidth = 1 + r() * 1.5; x.beginPath(); x.moveTo(w * .5, y); x.lineTo(w * .5 + s * w * .5, y - 46); x.stroke(); } x.restore(); x.strokeStyle = '#c8b59c'; x.lineWidth = 5; x.beginPath(); x.moveTo(w * .5, h); x.lineTo(w * .5, 24); x.stroke();
+}, [74, 55, 40]);
+const plume = (tex) => world(new THREE.MeshLambertMaterial({ vertexColors: true, map: tex || null, alphaTest: tex ? .5 : 0, side: THREE.DoubleSide }), s => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=position;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vL;').replace('#include <color_fragment>', `#include <color_fragment>
+    { float a=texture2D(uNoise,vec2(vL.x*3.0+vL.y*1.3,vL.z*0.55)*2.6).r, b=texture2D(uNoise,vec2(atan(vL.x,vL.y)*0.9,vL.z*0.7)*3.1).g; diffuseColor.rgb*=0.72+0.36*a+0.22*b; }`)
+    .replace('#include <opaque_fragment>', 'outgoingLight+=diffuseColor.rgb*uSunCol*0.10*pow(1.0-abs(dot(normalize(vViewPosition),normal)),2.0)*directLight.color.r/max(uSunCol.r,0.01);\n#include <opaque_fragment>');
+});
+const CHEST = [.12, .28, .11], GREY = [.21, .21, .205], WHITE = [.60, .57, .52], BELLY = [.45, .42, .37], BIB = [.025, .022, .022], BROWN = [.185, .115, .068], DARKB = [.075, .05, .035], CHESTN = [.20, .092, .045];
+
+function bodyMesh() {
+  const m = new Mesh(); // rings along z: [z, y centre, half width, half height up, half height down]
+  const R = [[.50, .185, .012, .012, .014], [.485, .188, .040, .038, .038], [.46, .192, .062, .062, .056], [.42, .198, .082, .086, .074], [.37, .200, .094, .098, .088], [.31, .190, .097, .099, .100], [.25, .168, .101, .099, .114], [.18, .135, .118, .106, .130], [.09, .100, .137, .118, .146], [-.02, .070, .146, .124, .150], [-.13, .050, .138, .118, .140], [-.23, .042, .115, .098, .112], [-.32, .042, .083, .072, .076], [-.40, .046, .050, .044, .046], [-.46, .05, .02, .018, .02]];
+  const rows = [], N = 28, S = 46, cr = (k, t) => { const i = Math.min(R.length - 2, t | 0), f = t - i, q = j => R[clamp(j, 0, R.length - 1)][k], a = q(i - 1), b = q(i), c = q(i + 1), d = q(i + 2); return .5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f ** 3); };
+  const pts = [], col = []; for (let i = 0; i <= S; i++) { const t = i / S * (R.length - 1), z = cr(0, t), y = cr(1, t), w = cr(2, t), u = cr(3, t), d = cr(4, t), a = [], c = []; for (let j = 0; j <= N; j++) { const q = j / N * 6.28319, sx = Math.sin(q), cy = Math.cos(q); a.push(V3(sx * w, y + cy * (cy > 0 ? u : d), z)); c.push(paintAt(z, cy, Math.abs(sx))); } pts.push(a); col.push(c); }
+  const T = V3(), U = V3(); for (let i = 0; i <= S; i++) { const r = []; for (let j = 0; j <= N; j++) { T.subVectors(pts[Math.min(S, i + 1)][j], pts[Math.max(0, i - 1)][j]); U.subVectors(pts[i][(j + 1) % N], pts[i][(j - 1 + N) % N]); const n = T.clone().cross(U).normalize(); const o = V3(pts[i][j].x, pts[i][j].y - cr(1, i / S * (R.length - 1)), 0); if (n.dot(o) < 0) n.negate(); r.push(m.v(pts[i][j], n, col[i][j])); } rows.push(r); }
+  for (let i = 0; i < S; i++) for (let j = 0; j < N; j++) m.i.push(rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j], rows[i + 1][j + 1], rows[i][j + 1]);
+  // bill: two curved cones, eyes with a glint, folded feet
+  const bill = (y0, y1, h, c) => { for (let k = 0; k < 5; k++) { const a = k / 5, b = (k + 1) / 5, r = t => .036 * Math.sqrt(1 - t) * h; m.tube(V3(0, lerp(y0, y1, a), .478 + a * .098), V3(0, lerp(y0, y1, b), .478 + b * .098), [[0, r(a)], [1, r(b)]], 10, c, false); } }; bill(.193, .172, 1, [.05, .048, .05]); bill(.176, .168, .8, [.09, .08, .075]);
+  for (const s of [-1, 1]) { m.tube(V3(s * .070, .215, .425), V3(s * .088, .217, .430), [[0, .021], [.4, .020], [.75, .015], [1, .004]], 12, [.006, .005, .005]); m.box(s * .086 - .003, .222, .434, s * .086 + .003, .227, .438, [3, 3, 3]); }
+  return m.geo();
+}
+function paintAt(z, up, side) {
+  const mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], clamp(t))); let c;
+  if (z > .24) { c = mix(WHITE, GREY, smooth(.30, .48, up)); c = mix(c, CHESTN, smooth(.22, .02, Math.abs(up - .28)) * smooth(.45, .36, z) * smooth(.4, .7, side)); c = mix(c, BIB, smooth(-.30, -.55, up) * smooth(.235, .29, z)); c = mix(c, BIB, smooth(.13, .02, Math.abs(up - .13)) * smooth(.36, .41, z)); if (z < .31) c = mix(c, up > .3 ? BROWN : c, smooth(.31, .25, z)); }
+  else { const st = .5 + .5 * Math.sin(side * 26 + z * 7); c = mix(BELLY, mix(BROWN, DARKB, st * .8), smooth(-.02, .32, up)); if (z > .12) c = mix(c, BIB, smooth(-.62, -.9, up) * smooth(.12, .22, z)); if (z < -.2) c = mix(c, up > 0 ? [.20, .15, .11] : c, smooth(-.2, -.32, z)); }
+  return c;
+}
+// A feather fan. Each feather: root, direction, length, width; laid like roof tiles.
+function feathers(list) { const m = new Mesh(); list.forEach(([o, d, n, L, w, c], i) => { const x = V3().crossVectors(d, n).normalize(), dz = n.clone().multiplyScalar(i * .0011), P = (a, b, k = 0) => o.clone().addScaledVector(d, a * L).addScaledVector(x, b * w).add(dz).addScaledVector(n, k); const seg = 4; w *= 1.55; for (let k = 0; k < seg; k++) { const a = k / seg, b = (k + 1) / seg, cu = t => -.035 * L * t * t * 4; m.quad(P(a, -.5, cu(a)), P(b, -.5, cu(b)), P(b, .5, cu(b)), P(a, .5, cu(a)), c, [0, 1 - a, 0, 1 - b, 1, 1 - b, 1, 1 - a], n); } }); return m.geo(); }
+function armPad(L, r0, r1, chord, colr) { const m = new Mesh(), rows = [], n = 10, k = 14; for (let i = 0; i <= n; i++) { const t = i / n, r = lerp(r0, r1, t) * (1 - .55 * Math.max(0, t - .8) * 5 * .3), a = []; for (let j = 0; j <= k; j++) { const q = j / k * 6.28319, z = Math.cos(q), y = Math.sin(q); a.push(m.v(V3(t * L, y * r * .8, z > 0 ? z * r : z * lerp(chord[0], chord[1], t)), V3(0, y, z * .35).normalize(), colr(t, z, y))); } rows.push(a); } for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) m.i.push(rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j], rows[i + 1][j + 1], rows[i][j + 1]); return m.geo(); }
+
+export class Bird {
+  constructor(scene) {
+    this.g = new THREE.Group(); this.body = new THREE.Group(); this.g.add(this.body); const sk = plume(), fe = plume(featherTex()), mesh = (g, m, p) => { const o = new THREE.Mesh(g, m); o.castShadow = true; o.receiveShadow = false; p.add(o); return o; };
+    mesh(bodyMesh(), sk, this.body); const U = V3(0, 1, 0), D = a => V3(Math.sin(a), 0, -Math.cos(a)); this.wings = [];
+    for (const s of [1, -1]) {
+      const root = new THREE.Group(); root.position.set(s * .105, .15, .135); const flip = new THREE.Group(); flip.scale.x = s; root.add(flip); this.body.add(root); const arm = new THREE.Group(), hand = new THREE.Group(); flip.add(arm); arm.add(hand); hand.position.set(.265, 0, .015);
+      const sec = [], cov = [], pri = [], pcv = []; for (let i = 0; i < 9; i++) { const t = i / 8; sec.push([V3(.0 + t * .275, -.004, -.03), D(.02 + t * .16), U, .325 - .02 * t, .085, [1, 1, 1]]); } for (let i = 0; i < 9; i++) { const t = i / 8; cov.push([V3(.0 + t * .275, .012, .0), D(.03 + t * .14), U, .185, .078, [1.45, 1.15, .95]]); }
+      for (let i = 0; i < 10; i++) { const t = i / 9; pri.push([V3(.0 + t * .10, -.004, -.02 + t * .02), D(.18 + t * 1.12), U, lerp(.335, .445, Math.sin(t * 2.0) * .95), .074 - .018 * t, [1, 1, 1]]); } for (let i = 0; i < 8; i++) { const t = i / 7; pcv.push([V3(.0 + t * .10, .010, .0 + t * .015), D(.2 + t * 1.05), U, .185, .062, [1.2, 1.02, .9]]); }
+      mesh(feathers(sec), fe, arm); mesh(feathers(cov), fe, arm); mesh(armPad(.29, .040, .028, [.13, .11], (t, z, y) => y > 0 ? (z < -.55 ? [.62, .55, .46] : z > .2 ? CHESTN : BROWN) : [.42, .38, .33]), sk, arm); mesh(feathers(pri), fe, hand); mesh(feathers(pcv), fe, hand); mesh(armPad(.135, .028, .012, [.10, .05], (t, z, y) => y > 0 ? BROWN : [.42, .38, .33]), sk, hand); this.wings.push({ s, root, arm, hand });
+    }
+    const tail = []; for (let i = 0; i < 12; i++) { const q = i - 5.5, a = q * .058; tail.push([V3(q * .006, .055 - Math.abs(q) * .001, -.36), D(a), U, .30 - Math.abs(q) * .004, .062, [1, 1, 1]]); } this.tail = new THREE.Group(); this.body.add(this.tail); mesh(feathers(tail), fe, this.tail);
+    this.legs = new THREE.Group(); const lm = new Mesh(), LC = [.33, .20, .15]; for (const s of [-1, 1]) { const x = s * .05, a = V3(x, -.05, -.05), k = V3(x, -.115, -.075), f = V3(x, -.215, -.03); lm.tube(a, k, [[0, .026], [1, .010]], 8, BELLY); lm.tube(k, f, [[0, .0085], [1, .0075]], 6, LC); for (const an of [-.45, 0, .45, 3.14]) { const t = V3(x + Math.sin(an) * .075, -.222, -.03 + Math.cos(an) * (an > 3 ? .055 : .08)); lm.tube(f, t, [[0, .007], [.8, .005], [1, .002]], 5, LC); } } mesh(lm.geo(), sk, this.legs); this.body.add(this.legs);
+    this.scale = .42; this.g.scale.setScalar(this.scale); scene.add(this.g); this.pos = V3(0, 0, 0); this.v = V3(); this.yaw = 0; this.pitch = 0; this.roll = 0; this.sp = 12; this.ph = 0; this.flap = 1; this.amp = 1; this.landed = false; this.fold = 0; this.hop = 0; this.fwd = V3(0, 0, 1); this.n = V3(0, 1, 0); this.t = 0; this.energy = 0;
+  }
+  place(x, y, z, yaw) { this.pos.set(x, y, z); this.yaw = yaw; this.pitch = 0; this.roll = 0; this.sp = 13; this.landed = false; this.v.set(Math.sin(yaw) * 13, 0, Math.cos(yaw) * 13); this.sync(0); }
+  // inp: steer (+right), climb (+up), boost 0..1, slow 0..1
+  step(dt, inp, solids) {
+    this.t += dt; const ground = this.floor(solids);
+    if (this.landed) { this.sp = damp(this.sp, 0, 8, dt); this.fold = damp(this.fold, 1, 7, dt); this.pitch = damp(this.pitch, 0, 8, dt); this.roll = damp(this.roll, 0, 8, dt); this.yaw -= inp.steer * 2.4 * dt; const mv = Math.max(0, inp.climb); if (inp.boost > .1 || inp.climb > .75) { this.landed = false; this.sp = 6; this.pitch = .55; this.pos.y += .06; this.kick = .8; return; } // hop forward gently with the stick
+      if (mv > .15) { this.hop += dt * 5.2; const h = Math.abs(Math.sin(this.hop * Math.PI)); this.sp = 1.5 * mv * h; this.hopY = h * .14; } else { this.hopY = damp(this.hopY || 0, 0, 12, dt); } this.pos.x += Math.sin(this.yaw) * this.sp * dt; this.pos.z += Math.cos(this.yaw) * this.sp * dt; this.pos.y = this.floor(solids) + .225 * this.scale + (this.hopY || 0) * .6; this.v.set(Math.sin(this.yaw) * this.sp, 0, Math.cos(this.yaw) * this.sp); this.flap = 0; return; }
+    this.fold = damp(this.fold, 0, 9, dt); this.kick = Math.max(0, (this.kick || 0) - dt); const agl = this.pos.y - ground;
+    const tr = clamp(inp.steer, -1, 1), tp = clamp(inp.climb, -1, 1) * (inp.climb > 0 ? .85 : 1.05); this.roll = damp(this.roll, tr * 1.05, 4.2, dt); this.pitch = damp(this.pitch, this.kick > 0 ? .5 : tp, 3.4, dt); this.yaw -= Math.tan(clamp(this.roll, -1.1, 1.1)) * lerp(1.15, .62, smooth(10, 40, this.sp)) * dt;
+    const cruise = lerp(13, 34, inp.boost) * (1 - .62 * inp.slow), dive = Math.max(0, -Math.sin(this.pitch)) * 24, climb = Math.max(0, Math.sin(this.pitch)) * 4; this.sp = damp(this.sp, cruise + dive - climb, dive > 2 ? .9 : 1.3, dt);
+    const need = clamp(.35 + this.pitch * 1.6 + inp.boost * .9 + (13 - this.sp) * .09 + (this.kick > 0 ? 1 : 0), 0, 1.35); this.flap = damp(this.flap, need, 5, dt); // bounding flight: bursts of beats and short glides
+    const cp = Math.cos(this.pitch); this.fwd.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp); this.v.copy(this.fwd).multiplyScalar(this.sp); const bob = this.flap > .15 ? Math.sin(this.ph) * .35 * Math.min(1, this.flap) : -.35; this.pos.addScaledVector(this.v, dt); this.pos.y += bob * dt;
+    const g2 = this.floor(solids); if (this.pos.y < g2 + .3) { if (this.sp < 11 && inp.boost < .1 || inp.slow > .3) { this.landed = true; this.hopY = 0; } else { this.pos.y = Math.max(this.pos.y, g2 + .28); normalAt(this.pos.x, this.pos.z, this.n, 2); const up = Math.asin(clamp(-(this.n.x * Math.sin(this.yaw) + this.n.z * Math.cos(this.yaw)) / Math.max(this.n.y, .3), -.9, .95)); this.pitch = Math.max(this.pitch, up + .08); } }
+    this.pos.y = Math.min(this.pos.y, 2600); for (const k of ['x', 'z']) if (Math.abs(this.pos[k]) > LIMIT) { this.pos[k] = Math.sign(this.pos[k]) * LIMIT; const c = Math.atan2(-this.pos.x, -this.pos.z); let d = c - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += d * Math.min(1, dt * 2); }
+    this.agl = agl;
+  }
+  floor(sol) { let y = H(this.pos.x, this.pos.z); if (sol) for (const b of sol) { if (b.L) { const c = Math.cos(b.a), s = Math.sin(b.a), dx = this.pos.x - b.x, dz = this.pos.z - b.z, lx = c * dx - s * dz, lz = s * dx + c * dz; if (b.t !== 't' && Math.abs(lx) < b.L / 2 + .2 && Math.abs(lz) < b.D / 2 + .2) { const t = b.y + (b.at ? b.at(lx, lz) : b.top); if (this.pos.y > t - 1.4) y = Math.max(y, t); else if (this.pos.y > b.y - 1) { const px = b.L / 2 + .2 - Math.abs(lx), pz = b.D / 2 + .2 - Math.abs(lz); if (px < pz) { this.pos.x += c * Math.sign(lx) * px; this.pos.z -= s * Math.sign(lx) * px; } else { this.pos.x += s * Math.sign(lz) * pz; this.pos.z += c * Math.sign(lz) * pz; } } } } else { const d = Math.hypot(this.pos.x - b.x, this.pos.z - b.z); if (b.crown) { if (d < b.crown && this.pos.y > b.top - .9) y = Math.max(y, b.top - .12 - (d / b.crown) ** 2 * .8); } else if (d < b.r) y = Math.max(y, b.top); } } return y; }
+  sync(dt) {
+    const f = this.flap, fold = this.fold; this.ph += dt * (this.landed ? 0 : lerp(10, 21, clamp(f)) * (f > .12 ? 1 : 0)) ; this.amp = damp(this.amp, this.landed ? 0 : clamp(f * 1.25, 0, 1.15), 7, dt || 1); const A = this.amp, c = Math.cos(this.ph), s1 = Math.sin(this.ph), up = c > 0;
+    for (const w of this.wings) {
+      const beat = s1 * A, glide = (1 - Math.min(1, A)), el = .16 * glide + .12 * A + beat * .92, wrist = -.10 * glide - beat * .30 + (c > 0 ? .30 * c * A : .12 * c * A), sweep = .10 * glide + (c > 0 ? .55 * c * A : 0) + .28 * smooth(20, 40, this.sp) * (1 - fold), tw = -c * .34 * A; const F = fold;
+      w.root.rotation.set(0, 0, w.s * lerp(el, -.52, F)); w.arm.rotation.set(lerp(tw, -.18, F), lerp(sweep * .35, 1.12, F), lerp(0, -.10, F), 'YXZ'); w.hand.rotation.set(0, lerp(sweep * .9, .40, F), lerp(wrist, .05, F), 'YZX'); w.hand.scale.set(lerp(1, .55, F), 1, lerp(1, .80, F)); w.arm.scale.set(lerp(1, .72, F), 1, lerp(1, .92, F));
+    }
+    this.tail.rotation.set(lerp(.03 - this.pitch * .12 + (this.sp < 8 ? .25 : 0), .12, fold), 0, this.roll * .25); this.tail.scale.set(lerp(1 + Math.abs(this.roll) * .5 + (this.sp < 9 ? .6 : 0), .55, fold), 1, 1); this.legs.scale.setScalar(this.landed ? 1 : Math.max(.001, smooth(9, 6, this.sp))); this.legs.visible = this.legs.scale.x > .01;
+    this.g.position.copy(this.pos); this.g.rotation.set(0, 0, 0); this.g.rotation.order = 'YXZ'; this.g.rotation.y = this.yaw; this.g.rotation.x = -this.pitch * (1 - fold); this.g.rotation.z = this.roll; this.body.rotation.x = lerp(.0, -.42, fold) + (this.landed ? Math.sin(this.t * 1.7) * .02 : 0); this.body.position.y = lerp(-.05, .0, fold) + (this.landed ? 0 : -s1 * .035 * A);
+    if (this.landed) { const l = Math.floor(this.t * .9), r = Math.sin(l * 127.1) * 43758.5; this.g.rotation.y += (this.look = damp(this.look || 0, (r - Math.floor(r) - .5) * .5, 10, dt)); }
+  }
+}
